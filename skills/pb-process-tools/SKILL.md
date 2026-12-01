@@ -3,7 +3,7 @@ name: pb-process-tools
 description: Generate, scaffold, debug, and run batch data processing workflows using `pb_process_tools` (`pbprocesstools` v4.x) backed by a PostgreSQL job queue, GNU Parallel, or Slurm (including job arrays and Singularity). Use whenever writing `PBPTQProcessTool` worker scripts, `PBPTGenQProcessToolCmds` command/queue generators, `pbpt_gen_template.py` scaffolds, `pbpt_clean_db.py` cleanup commands, or pairing `pb_process_tools` with `rsgispy` for geospatial batch processing.
 ---
 
-# `pb_process_tools` Code Generation Guide (v4.0.2)
+# `pb_process_tools` Code Generation Guide (v4.1.0)
 
 `pb_process_tools` (`pbprocesstools`) orchestrates large batch processing pipelines using a **PostgreSQL job queue** backed by SQLAlchemy 2.0 (`FOR UPDATE SKIP LOCKED`) and either **GNU Parallel** (local workstations) or **Slurm** (HPC clusters, optionally with job arrays and Singularity/Apptainer).
 
@@ -57,15 +57,11 @@ A standard workflow consists of two Python scripts (scaffolded via `pbpt_gen_tem
 
 Prefer scaffolding new projects with `pbpt_gen_template.py` when starting from scratch:
 
-```bash
-# Local GNU Parallel workflow
-pbpt_gen_template.py \
-    --output ./my_workflow \
-    --dbfile db_conn.txt \
-    --table my_task_jobs \
-    --prefix task
+- Local GNU Parallel (`bash`) OR Windows PowerShell (`powershell`):
+  `pbpt_gen_template --output ./my_workflow --dbfile db_conn.txt --table my_task_jobs --prefix task --shell auto` (pass `--shell powershell` or `--shell bash` explicitly)
+- Slurm job array workflow with Singularity:
 
-# Slurm job array workflow with Singularity
+```bash
 pbpt_gen_template.py \
     --output ./my_workflow \
     --dbfile db_conn.txt \
@@ -78,7 +74,7 @@ pbpt_gen_template.py \
 ```
 
 - `--dbfile` is optional if `PBPT_DB_CONN_STR` is set in the environment.
-- Generates `<prefix>_perform_analysis.py`, `<prefix>_gen_cmds.py`, and executable wrappers (`run_gen_cmds.sh`, `run_status.sh`, `run_errors.sh`, `run_report.sh`, `run_reset_errs.sh`, `run_checks.sh`) that forward `"$@"` flags. Pass `--overwrite` to regenerate existing files.
+- Generates `<prefix>_perform_analysis.py`, `<prefix>_gen_cmds.py`, and executable wrappers (`run_gen_cmds`, `run_status`, `run_errors`, `run_report`, `run_reset_errs`, `run_checks` as `.sh` or `.ps1`) that forward arguments. Pass `--overwrite` to regenerate existing files.
 
 ---
 
@@ -173,7 +169,8 @@ class GenCmds(PBPTGenQProcessToolCmds):
         # Supports --append (incremental + SHA-256 deduplication) and --dry-run
         self.pop_params_db()
 
-        # Choose EITHER create_shell_exe (local) OR create_slurm_sub_sh (HPC):
+        # Choose create_shell_exe (Linux/macOS GNU Parallel),
+        # create_powershell_exe (Windows PowerShell 5.1+), OR create_slurm_sub_sh (HPC):
         self.create_shell_exe(
             run_script="run_exe_analysis.sh",
             cmds_sh_file="pbpt_cmds_lst.sh",
@@ -200,10 +197,11 @@ if __name__ == "__main__":
 **Generator & execution rules:**
 - **`process_tools_mod` / `process_tools_cls` / `process_tools_path`**: Dynamically imported by `--check` and `--rmouts` to instantiate your worker and invoke `outputs_present()` / `remove_outputs()`. Keep the worker module free of top-level execution side effects (`if __name__ == "__main__":`). Set `process_tools_path` if the worker lives outside `sys.path`.
 - **Basename helper**: `self.get_file_basename(path)` strips 1 extension (`rm_n_exts=1`); pass `rm_n_exts=0` to strip compound extensions (`.tar.gz`), `n_comps=N` to keep the first `N` underscore tokens, and `check_valid=True` to sanitize spaces/punctuation.
-- **Paths & Singularity**: Quote `py_script` or container paths with `shlex.quote` if they may contain spaces (note `db_info_file` and `cmds_sh_file` are quoted internally). For Singularity/Apptainer, set:
+- **Paths & Singularity**: Quote `py_script` or container paths with `shlex.quote` on POSIX, or `f'"{sys.executable}" "{py_script}"'` on Windows PowerShell. For Singularity/Apptainer, set:
   `cmd=f"singularity exec --bind /data:/data /path/to/img.sif python {shlex.quote(py_script)}"` and `module_load="module load parallel singularity"`.
-- **GNU Parallel vs. Slurm**:
-  - Use `create_shell_exe(...)` for a single workstation (`parallel -j n_cores`).
+- **GNU Parallel vs. Windows PowerShell vs. Slurm**:
+  - Use `create_shell_exe(...)` for Linux/macOS (`parallel -j n_cores`).
+  - Use `create_powershell_exe(run_script="run_exe_analysis.ps1", n_cores=8, db_info_file="pbpt_lcl_db_info.json")` for pure Windows PowerShell (5.1+ & 7+, no GNU Parallel needed; quotes Windows paths/backslashes cleanly and uses `Start-Job`).
   - Use `create_slurm_sub_sh(...)` for HPC clusters:
     - Prefer `use_array=True` with `max_concurrent=<N>` (`#SBATCH --array=0-(n_jobs-1)%max_concurrent`).
     - Provide either `mem_per_core_mb=...` (`--mem-per-cpu`) or `mem_total_mb=...` (`--mem`).

@@ -4,7 +4,7 @@ Get Started
 Install
 -------
 
-Install ``pb_process_tools`` (v4.0.2) with PostgreSQL driver support::
+Install ``pb_process_tools`` (v4.1.0) with PostgreSQL driver support::
 
     pip install ".[postgres]"
 
@@ -116,9 +116,11 @@ Implement a subclass of ``PBPTGenQProcessToolCmds``. Provide the PostgreSQL conn
         )
         create_tools.parse_cmds()
 
-You can also scaffold both scripts and wrapper shell scripts automatically using ``pbpt_gen_template.py``::
+You can also scaffold both scripts and wrapper shell/PowerShell scripts automatically using ``pbpt_gen_template`` (passes ``--shell auto`` by default, generating ``.ps1`` scripts and ``create_powershell_exe`` on Windows, or ``.sh`` scripts and ``create_shell_exe`` on Linux/macOS)::
 
-    pbpt_gen_template.py -o ./my_workflow -d db_conn.txt -t demo_test_jobs
+    pbpt_gen_template -o ./my_workflow -d db_conn.txt -t demo_test_jobs
+
+For pure Windows PowerShell (5.1+ or 7+) without GNU Parallel, call ``self.create_powershell_exe(run_script="exe_analysis.ps1", n_cores=4, db_info_file="pbpt_lcl_db_info.json")`` inside ``run_gen_commands()``.
 
 3. Run, Monitor, Check, and Clean Up
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -131,9 +133,11 @@ Populate the queue table and generate execution scripts::
 
     python gen_process_cmds.py --gen
 
-Run the generated commands (either GNU Parallel locally or ``sbatch`` scripts on Slurm)::
+Run the generated commands (GNU Parallel / ``sbatch`` on Linux/macOS, or ``.\exe_analysis.ps1`` in Windows PowerShell)::
 
     sh exe_analysis.sh
+    # Or on Windows PowerShell:
+    .\exe_analysis.ps1
 
 Monitor live progress, throughput, and ETA::
 

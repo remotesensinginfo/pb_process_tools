@@ -37,6 +37,7 @@ docs = ["sphinx>=7.0", "sphinx-rtd-theme>=2.0"]
 
 [project.scripts]
 pbpt_clean_db = "pbprocesstools.pbpt_db_clean:main"
+pbpt_gen_template = "pbprocesstools.pbpt_gen_template:main"
 
 [project.urls]
 Homepage = "https://github.com/remotesensinginfo/pb_process_tools"

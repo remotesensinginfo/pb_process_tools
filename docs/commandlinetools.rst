@@ -3,24 +3,25 @@ Command Line Tools
 
 ``pb_process_tools`` provides two standalone CLI utilities (``pbpt_gen_template.py`` and ``pbpt_clean_db.py``) plus standardised CLI interfaces on generated ``GenCmds`` and ``ProcessCmd`` scripts.
 
-pbpt_gen_template.py
---------------------
+pbpt_gen_template (or pbpt_gen_template.py)
+-------------------------------------------
 
 Scaffolds a complete workflow directory containing:
 
 * ``<prefix>_gen_cmds.py`` and ``<prefix>_perform_analysis.py`` (formatted with ``black`` if installed)
-* Helper shell wrappers with argument forwarding (``"$@"``): ``run_gen_cmds.sh``, ``run_status.sh``, ``run_errors.sh``, ``run_report.sh``, ``run_reset_errs.sh``, and ``run_checks.sh``.
+* Helper wrappers with argument forwarding (``"$@"`` for Bash, ``@args`` for PowerShell): ``run_gen_cmds``, ``run_status``, ``run_errors``, ``run_report``, ``run_reset_errs``, and ``run_checks`` (``.ps1`` on PowerShell, ``.sh`` on Bash).
 
 Options::
 
-    pbpt_gen_template.py -o OUTPUT -t TABLE [options]
+    pbpt_gen_template -o OUTPUT -t TABLE [options]
 
 * ``-o``, ``--output``: Output directory where files will be created (required).
 * ``-t``, ``--table``: PostgreSQL table name for this task's job queue (required; use a distinct name per concurrent task).
 * ``--schema``: Optional PostgreSQL schema name for the queue table.
 * ``-d``, ``--dbfile``: Path to a text file containing the PostgreSQL connection string (optional if ``PBPT_DB_CONN_STR`` is set).
-* ``-p``, ``--prefix``: Optional filename prefix for generated Python, shell, and DB info files.
-* ``--slurm``: Configure ``gen_cmds.py`` to generate Slurm sbatch scripts instead of GNU Parallel shell scripts.
+* ``-p``, ``--prefix``: Optional filename prefix for generated Python, shell/PowerShell, and DB info files.
+* ``--shell``: Shell wrapper type for local execution and helper scripts: ``auto`` (default: ``powershell`` on Windows, ``bash`` on POSIX), ``bash``, or ``powershell``.
+* ``--slurm``: Configure ``gen_cmds.py`` to generate Slurm sbatch scripts instead of local GNU Parallel / PowerShell scripts.
 * ``--partition``: Slurm partition name when using ``--slurm`` (default: ``compute``).
 * ``--array``: Generate a single Slurm job array script (``#SBATCH --array=0-(N-1)[%max_concurrent]``).
 * ``--max_concurrent``: Optional maximum concurrent array tasks (used with ``--array``).

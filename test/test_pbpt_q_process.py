@@ -623,7 +623,8 @@ class PBPTQProcessTest(unittest.TestCase):
             self.assertEqual(len(run_lines), 2)
             self.assertEqual(run_lines[0], "#!/bin/bash")
             self.assertIn("job_array.sbatch", run_lines[1])
-            self.assertTrue(os.access(run_sh, os.X_OK))
+            if os.name != "nt":
+                self.assertTrue(os.access(run_sh, os.X_OK))
 
             cmds_lines = (
                 pathlib.Path(os.path.join(job_dir, "jobcmds.sh"))
@@ -667,6 +668,8 @@ class PBPTQProcessTest(unittest.TestCase):
                     "-p",
                     "t1",
                     "--slurm",
+                    "--shell",
+                    "bash",
                     "--partition",
                     "highmem",
                     "--array",
@@ -709,7 +712,10 @@ class PBPTQProcessTest(unittest.TestCase):
             for sh_name, flag_snippet in expected_sh_flags.items():
                 sh_path = os.path.join(tmpdir, sh_name)
                 self.assertTrue(os.path.exists(sh_path), f"Missing {sh_name}")
-                self.assertTrue(os.access(sh_path, os.X_OK), f"Not executable: {sh_name}")
+                if os.name != "nt":
+                    self.assertTrue(
+                        os.access(sh_path, os.X_OK), f"Not executable: {sh_name}"
+                    )
                 sh_text = pathlib.Path(sh_path).read_text()
                 self.assertIn(flag_snippet, sh_text)
 
@@ -1233,7 +1239,8 @@ class PBPTQProcessTest(unittest.TestCase):
             s_run_lines = pathlib.Path(s_run).read_text().strip().splitlines()
             self.assertEqual(len(s_run_lines), 3)
             self.assertEqual(s_run_lines[0], "#!/bin/bash")
-            self.assertTrue(os.access(s_run, os.X_OK))
+            if os.name != "nt":
+                self.assertTrue(os.access(s_run, os.X_OK))
             sbatch0 = pathlib.Path(os.path.join(s_dir, "job_file_0.sbatch")).read_text()
             self.assertIn("#SBATCH --account=acct1", sbatch0)
             self.assertNotIn("module load", sbatch0)
@@ -1276,7 +1283,8 @@ class PBPTQProcessTest(unittest.TestCase):
             gen.create_shell_exe(sh_run, sh_cmds, 2, db_info_file=db_info_path)
             sh_lines = pathlib.Path(sh_run).read_text().splitlines()
             self.assertEqual(sh_lines[0], "#!/bin/bash")
-            self.assertTrue(os.access(sh_run, os.X_OK))
+            if os.name != "nt":
+                self.assertTrue(os.access(sh_run, os.X_OK))
 
             # 3) Empty-string Slurm options are omitted from sbatch script
             s_run = os.path.join(tmpdir, "sub_empty.sh")
@@ -1497,6 +1505,7 @@ class PBPTQProcessTest(unittest.TestCase):
                     singularity=sing,
                     singularity_paths=["/data:/data"] if sing else None,
                     db_table_name=f"tbl_{idx}",
+                    shell="bash",
                 )
                 gen_file = os.path.join(sub, f"v{idx}_gen_cmds.py")
                 ana_file = os.path.join(sub, f"v{idx}_perform_analysis.py")
@@ -1531,12 +1540,14 @@ class PBPTQProcessTest(unittest.TestCase):
                     out_file_prefix="v0",
                     db_table_name="tbl_0",
                     overwrite=False,
+                    shell="bash",
                 )
             mod.gen_pb_process_tools_template(
                 output_dir=v0_dir,
                 out_file_prefix="v0",
                 db_table_name="tbl_0_new",
                 overwrite=True,
+                shell="bash",
             )
             self.assertIn(
                 'db_table_name="tbl_0_new"',
@@ -1550,6 +1561,197 @@ class PBPTQProcessTest(unittest.TestCase):
                 '--errors "$@"',
                 pathlib.Path(os.path.join(v0_dir, "v0_run_errors.sh")).read_text(),
             )
+
+    def test_create_powershell_exe_and_ps_templates(self):
+        import shutil
+        import unittest.mock
+        from pbprocesstools import pbpt_gen_template
+
+        # 1) Command splitting & PowerShell quoting helpers
+        tokens = PBPTGenQProcessToolCmds._split_command_line(
+            r'''"C:\Program Files\Python311\python.exe" "C:\My Work\O'Brien\worker.py"'''
+        )
+        self.assertEqual(
+            tokens,
+            [
+                r"C:\Program Files\Python311\python.exe",
+                r"C:\My Work\O'Brien\worker.py",
+            ],
+        )
+        self.assertEqual(
+            PBPTGenQProcessToolCmds._ps_quote(r"C:\O'Brien\my dir"),
+            r"'C:\O''Brien\my dir'",
+        )
+        with self.assertRaises(ValueError):
+            PBPTGenQProcessToolCmds._split_command_line("   ")
+        with self.assertRaises(ValueError):
+            PBPTGenQProcessToolCmds._split_command_line('"unclosed')
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_file = os.path.join(tmpdir, "ps_queue.db")
+            db_url = f"sqlite:///{db_file}"
+
+            gen = _DummyGen(
+                jobs_params=[{"val": 1}, {"val": 2}],
+                db_conn_str=db_url,
+                db_table_name="ps_jobs_tbl",
+                process_tools_mod=os.path.splitext(os.path.basename(__file__))[0],
+                process_tools_cls="_DummyWorker",
+            )
+            gen.cmd = r'"C:\Program Files\Python\python.exe" "C:\My Work\perform_analysis.py"'
+
+            with self.assertRaises(ValueError):
+                gen.create_powershell_exe(n_cores=0)
+
+            ps_run = os.path.join(tmpdir, "run_exe_analysis.ps1")
+            ps_dbinfo = os.path.join(tmpdir, "ps_dbinfo.json")
+
+            # dry_run produces no files
+            gen.dry_run = True
+            gen.create_powershell_exe(
+                run_script=ps_run, n_cores=3, db_info_file=ps_dbinfo
+            )
+            gen.dry_run = False
+            self.assertFalse(os.path.exists(ps_run))
+            self.assertFalse(os.path.exists(ps_dbinfo))
+
+            # Non-dry run creates UTF-8 BOM .ps1 compatible with PowerShell 5.1+
+            gen.create_powershell_exe(
+                run_script=ps_run, n_cores=3, db_info_file=ps_dbinfo
+            )
+            self.assertTrue(os.path.exists(ps_run))
+            self.assertTrue(os.path.exists(ps_dbinfo))
+            raw_bytes = pathlib.Path(ps_run).read_bytes()
+            self.assertTrue(raw_bytes.startswith(b"\xef\xbb\xbf"))
+
+            ps_text = pathlib.Path(ps_run).read_text(encoding="utf-8-sig")
+            self.assertIn(r"$exe = 'C:\Program Files\Python\python.exe'", ps_text)
+            self.assertIn(r"'C:\My Work\perform_analysis.py'", ps_text)
+            self.assertIn(f"'{os.path.abspath(ps_dbinfo)}'", ps_text)
+            self.assertIn("$nWorkers = 3", ps_text)
+            self.assertIn("Start-Job", ps_text)
+            self.assertIn("$ErrorActionPreference = 'Continue'", ps_text)
+            self.assertIn("Set-Location -LiteralPath $CurrentDir", ps_text)
+            self.assertIn("& $ExePath @ArgList", ps_text)
+
+            # 2) Template generation with --shell powershell via CLI
+            ps_tmpl_dir = os.path.join(tmpdir, "ps_tmpl")
+            os.makedirs(ps_tmpl_dir)
+            repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+            script_path = os.path.join(repo_root, "bin", "pbpt_gen_template.py")
+            env = dict(os.environ)
+            env["PYTHONPATH"] = repo_root + (
+                os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
+            )
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    script_path,
+                    "-o",
+                    ps_tmpl_dir,
+                    "-p",
+                    "win",
+                    "--table",
+                    "win_jobs",
+                    "--shell",
+                    "powershell",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertEqual(proc.returncode, 0)
+
+            gen_cmds_txt = pathlib.Path(
+                os.path.join(ps_tmpl_dir, "win_gen_cmds.py")
+            ).read_text()
+            compile(gen_cmds_txt, os.path.join(ps_tmpl_dir, "win_gen_cmds.py"), "exec")
+            self.assertIn("create_powershell_exe", gen_cmds_txt)
+            self.assertIn('run_script="win_run_exe_analysis.ps1"', gen_cmds_txt)
+            self.assertIn("sys.executable", gen_cmds_txt)
+
+            expected_ps_flags = {
+                "win_run_gen_cmds.ps1": "--gen @args",
+                "win_run_status.ps1": "--watch @args",
+                "win_run_errors.ps1": "--errors @args",
+                "win_run_report.ps1": "--report @args",
+                "win_run_reset_errs.ps1": "--rmouts --error @args",
+                "win_run_checks.ps1": "--check @args",
+            }
+            for ps_name, snippet in expected_ps_flags.items():
+                p = os.path.join(ps_tmpl_dir, ps_name)
+                self.assertTrue(os.path.exists(p), f"Missing {ps_name}")
+                txt = pathlib.Path(p).read_text(encoding="utf-8-sig")
+                self.assertIn(snippet, txt)
+
+            # 3) shell="auto" resolves to powershell when os.name == "nt"
+            nt_auto_dir = os.path.join(tmpdir, "nt_auto")
+            os.makedirs(nt_auto_dir)
+            with unittest.mock.patch.object(pbpt_gen_template.os, "name", "nt"):
+                pbpt_gen_template.gen_pb_process_tools_template(
+                    output_dir=nt_auto_dir,
+                    db_table_name="nt_auto_tbl",
+                    shell="auto",
+                )
+            self.assertTrue(
+                os.path.exists(os.path.join(nt_auto_dir, "run_gen_cmds.ps1"))
+            )
+            self.assertIn(
+                "create_powershell_exe",
+                pathlib.Path(os.path.join(nt_auto_dir, "gen_cmds.py")).read_text(),
+            )
+
+            with self.assertRaises(ValueError):
+                pbpt_gen_template.gen_pb_process_tools_template(
+                    output_dir=nt_auto_dir,
+                    db_table_name="bad_shell_tbl",
+                    shell="zsh",
+                )
+
+            # 4) If PowerShell (pwsh or powershell.exe) is installed, run an end-to-end execution test
+            ps_exe = shutil.which("pwsh") or shutil.which("powershell")
+            if ps_exe is not None:
+                worker_script = os.path.join(tmpdir, "ps worker.py")
+                out_marker_dir = os.path.join(tmpdir, "ps_markers")
+                os.makedirs(out_marker_dir)
+                pathlib.Path(worker_script).write_text(
+                    "import json, sys, pathlib\n"
+                    "import rsgispy.tools.strings\n"
+                    "# Write a unique marker per worker run\n"
+                    "assert '--dbinfo' in sys.argv\n"
+                    "dbinfo = json.loads(pathlib.Path(sys.argv[sys.argv.index('--dbinfo') + 1]).read_text())\n"
+                    "assert dbinfo['db_table_name'] == 'ps_live_tbl'\n"
+                    f"marker = pathlib.Path({out_marker_dir!r}) / (rsgispy.tools.strings.uid_generator(8) + '.ok')\n"
+                    "marker.write_text('ok')\n"
+                    "sys.stderr.write('worker info log line\\n')\n",
+                    encoding="utf-8",
+                )
+                live_gen = _DummyGen(
+                    jobs_params=[{"val": 1}],
+                    db_conn_str=db_url,
+                    db_table_name="ps_live_tbl",
+                )
+                live_gen.cmd = f'"{sys.executable}" "{worker_script}"'
+                live_ps = os.path.join(tmpdir, "live_run.ps1")
+                live_dbinfo = os.path.join(tmpdir, "live_dbinfo.json")
+                live_gen.create_powershell_exe(
+                    run_script=live_ps, n_cores=2, db_info_file=live_dbinfo
+                )
+                ps_cmd = [ps_exe, "-NoProfile"]
+                if os.name == "nt":
+                    ps_cmd.extend(["-ExecutionPolicy", "Bypass"])
+                ps_cmd.extend(["-File", live_ps])
+                ps_proc = subprocess.run(
+                    ps_cmd,
+                    cwd=tmpdir,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                self.assertEqual(ps_proc.returncode, 0)
+                self.assertEqual(len(list(pathlib.Path(out_marker_dir).glob("*.ok"))), 2)
 
 
 if __name__ == "__main__":

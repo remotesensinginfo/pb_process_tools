@@ -27,7 +27,7 @@ See other source files for details
 # Author: Pete Bunting
 # Email: pfb@aber.ac.uk
 # Date: 12/11/2018
-# Version: 4.0.2
+# Version: 4.1.0
 
 import json
 import logging
@@ -36,8 +36,8 @@ import os
 import sys
 
 PB_PROCESS_TOOLS_VERSION_MAJOR = 4
-PB_PROCESS_TOOLS_VERSION_MINOR = 0
-PB_PROCESS_TOOLS_VERSION_PATCH = 2
+PB_PROCESS_TOOLS_VERSION_MINOR = 1
+PB_PROCESS_TOOLS_VERSION_PATCH = 0
 
 PB_PROCESS_TOOLS_VERSION = (
     f"{PB_PROCESS_TOOLS_VERSION_MAJOR}."

@@ -1,9 +1,9 @@
-# `pb_process_tools` API & CLI Reference (v4.0.2)
+# `pb_process_tools` API & CLI Reference (v4.1.0)
 
 ## Package Metadata & Logging (`pbprocesstools`)
 
 Version exports in `pbprocesstools`:
-- `__version__` / `PB_PROCESS_TOOLS_VERSION` (`"4.0.2"`)
+- `__version__` / `PB_PROCESS_TOOLS_VERSION` (`"4.1.0"`)
 - `PB_PROCESS_TOOLS_VERSION_MAJOR`, `PB_PROCESS_TOOLS_VERSION_MINOR`, `PB_PROCESS_TOOLS_VERSION_PATCH`
 - `PB_PROCESS_TOOLS_VERSION_INFO` / `PB_PROCESS_TOOLS_VERSION_OBJ`
 
@@ -131,6 +131,8 @@ Queue population, verification, monitoring, and reset methods:
 Execution script generation methods:
 - `create_shell_exe(self, run_script, cmds_sh_file, n_cores, db_info_file=None)`:
   - Writes `db_info_file` (`chmod 0o600`, defaults to `process_db_info_<uid>.json`), `cmds_sh_file` (`n_cores` copies of `<cmd> --dbinfo <db_info_file>`), and executable `run_script` (`chmod 0o755`) invoking `parallel -j <n_cores> < <cmds_sh_file>`. Honors `self.dry_run`.
+- `create_powershell_exe(self, run_script="run_exe_analysis.ps1", n_cores=4, db_info_file=None)`:
+  - Writes `db_info_file` (`0o600` on POSIX) and a pure Windows PowerShell (`5.1+` & `7+`, UTF-8 BOM) script using `Start-Job` to run `n_cores` concurrent worker processes without GNU Parallel. Preserves working directory, quotes Windows paths/backslashes cleanly, captures Python `stderr` logs safely without `NativeCommandError` aborts, and exits non-zero if any worker fails. Honors `self.dry_run`.
 - `create_slurm_sub_sh(self, jobname, mem_per_core_mb, log_dir, run_script="run_exe_analysis.sh", job_dir="job_scripts", db_info_file=None, account_name=None, n_cores_per_job=10, n_xtr_cmds=0, n_jobs=10, job_time_limit="2-23:59", module_load="module load parallel singularity", partition="compute", use_array=False, max_concurrent=None, mem_total_mb=None, qos=None, constraint=None, gres=None, extra_sbatch_args=None)`:
   - Sanitizes `jobname` (`rm_non_ascii=True, rm_dashs=True, rm_spaces=True, rm_punc=True`).
   - Writes `db_info_file` (`0o600`), `<job_dir>/jobcmds.sh` with `n_cores_per_job + n_xtr_cmds` worker commands, `.sbatch` script(s) running `parallel -N 1 --delay .2 -j $SLURM_NTASKS < <jobcmds.sh>`, and executable `run_script` containing `sbatch` submission command(s).
@@ -224,10 +226,10 @@ Each returned table summary dict contains:
 - Selection filters (at least one required for `--drop`): `-t/--tables`, `--pattern`, `--completed`, `--empty`, `--finished`, `--older-than DAYS`, `--all`
 - Safety & extras: `--force` (allow dropping `ACTIVE`), `--drop-empty-schemas`, `--dry-run`, `-y/--yes` (required for non-interactive `--drop`)
 
-#### `pbpt_gen_template.py`
+#### `pbpt_gen_template` (or `pbpt_gen_template.py`)
 - Required: `-o/--output`, `-t/--table`
-- Optional: `-d/--dbfile`, `-p/--prefix`, `--schema`, `--slurm`, `--partition` (default `"compute"`), `--array`, `--max_concurrent`, `--singularity`, `--sing_paths`, `--overwrite`
-- Generates: `<prefix>_gen_cmds.py`, `<prefix>_perform_analysis.py`, `run_gen_cmds.sh`, `run_status.sh`, `run_errors.sh`, `run_report.sh`, `run_reset_errs.sh`, `run_checks.sh` (all `.sh` scripts forward `"$@"`, and `run_report.sh` pipes through `more`).
+- Optional: `-d/--dbfile`, `-p/--prefix`, `--schema`, `--shell {auto,bash,powershell}` (default `auto`: `powershell` on Windows, `bash` on POSIX), `--slurm`, `--partition` (default `"compute"`), `--array`, `--max_concurrent`, `--singularity`, `--sing_paths`, `--overwrite`
+- Generates: `<prefix>_gen_cmds.py`, `<prefix>_perform_analysis.py`, `run_gen_cmds.{sh,ps1}`, `run_status.{sh,ps1}`, `run_errors.{sh,ps1}`, `run_report.{sh,ps1}`, `run_reset_errs.{sh,ps1}`, `run_checks.{sh,ps1}` (forwards `"$@"` on Bash or `@args` on PowerShell).
 
 #### `GenCmds` Script (`PBPTGenQProcessToolCmds.parse_cmds()`)
 - `--gen`, `--append`, `--no-dedup`, `--dry-run`
