@@ -1,33 +1,36 @@
 ---
 name: pb-process-tools
-description: Generate, scaffold, debug, and run batch data processing workflows using `pb_process_tools` (`pbprocesstools` v4.x) backed by a PostgreSQL job queue, GNU Parallel, or Slurm (including job arrays and Singularity). Use whenever writing `PBPTQProcessTool` worker scripts, `PBPTGenQProcessToolCmds` command/queue generators, `pbpt_gen_template.py` scaffolds, `pbpt_clean_db.py` cleanup commands, or pairing `pb_process_tools` with `rsgispy` for geospatial batch processing.
+description: Generate, scaffold, debug, and run batch data processing workflows using `pb_process_tools` (`pbprocesstools` v4.x) backed by a PostgreSQL job queue, GNU Parallel, or Slurm (including job arrays and Singularity). Use whenever writing `PBPTQProcessTool` worker scripts, `PBPTGenQProcessToolCmds` command/queue generators, `pbpt_gen_template` scaffolds, `pbpt_clean_db` cleanup commands, or pairing `pb_process_tools` with `rsgispy` for geospatial batch processing.
 ---
 
-# `pb_process_tools` Code Generation Guide (v4.1.0)
+# `pb_process_tools` Code Generation Guide (v4.2.0)
 
 `pb_process_tools` (`pbprocesstools`) orchestrates large batch processing pipelines using a **PostgreSQL job queue** backed by SQLAlchemy 2.0 (`FOR UPDATE SKIP LOCKED`) and either **GNU Parallel** (local workstations) or **Slurm** (HPC clusters, optionally with job arrays and Singularity/Apptainer).
 
 > **Important v4.x rules:**
 > - **PostgreSQL only**: SQLite production queues (`sqlite_db_file`) were removed in v4.0.0. Passing `sqlite_db_file` raises `ValueError`. Configure PostgreSQL via `db_conn_file`, `db_conn_str`, or `PBPT_DB_CONN_STR`.
 > - **Per-task table isolation**: Every `PBPTGenQProcessToolCmds` workflow **must** specify a non-empty `db_table_name` (and optionally `db_schema`) so concurrent tasks can share the same PostgreSQL database safely.
-> - **Use `rsgispy`, never `rsgislib`**: Dataset validation (`gdal_image`, `gdal_vector`, `hdf5`), string/file utilities (`PBPTUtils`, `PBPTProcessToolsBase`), and geospatial processing examples all use `rsgispy`.
+> - **Use `rsgispy` (optional `[geospatial]` extra), never `rsgislib`**: Dataset validation (`gdal_image`, `gdal_vector`, `hdf5`) and geospatial processing examples use `rsgispy` (`pip install ".[geospatial]"`). Core file/string/JSON utilities (`PBPTUtils`, `PBPTProcessToolsBase`) have zero external dependencies beyond Python stdlib.
 > - **`lock_file_path` is deprecated/ignored**: PostgreSQL row-level locking (`FOR UPDATE SKIP LOCKED`) replaces filesystem lock files for queues.
 
 ---
 
 ## Installation & Environment Setup
 
-Requires Python >= 3.12 (`sqlalchemy>=2.0`, `tqdm`, `jinja2`, `rsgispy`) plus a PostgreSQL driver (`psycopg2-binary` or `psycopg2`):
+Requires Python >= 3.12 (`sqlalchemy>=2.0`, `tqdm`, `psycopg`):
 
 ```bash
-pip install ".[postgres]"          # From pb_process_tools source root
-# Or with conda-forge:
-conda install -c conda-forge sqlalchemy tqdm jinja2 psycopg2 rsgispy
+pip install .                      # From pb_process_tools source root (uses psycopg; requires system libpq)
+pip install ".[geospatial]"        # Optional: adds rsgispy for gdal_image / gdal_vector / hdf5 checks
+pip install ".[dev]"               # Optional: pytest, black, pylint
+# Or with conda-forge (includes libpq for psycopg):
+conda install -c conda-forge sqlalchemy tqdm psycopg
+# conda install -c conda-forge rsgispy   # if using geospatial checks
 pip install . --no-deps
 ```
 
-Provide your PostgreSQL SQLAlchemy connection URL (`postgresql+psycopg2://user:password@host:5432/dbname`) in **one** of three ways (resolution order):
-1. `db_conn_str="..."` passed directly in Python (or `--db-conn-str` in `pbpt_clean_db.py`)
+Provide your PostgreSQL SQLAlchemy connection URL (`postgresql+psycopg://user:password@host:5432/dbname`) in **one** of three ways (resolution order):
+1. `db_conn_str="..."` passed directly in Python (or `--db-conn-str` in `pbpt_clean_db`)
 2. `db_conn_file="db_conn.txt"` (or `--dbfile` / `-d`) pointing to a single-line text file
 3. `PBPT_DB_CONN_STR` environment variable
 
@@ -39,7 +42,7 @@ Optional logging env vars:
 
 ## Architecture Overview
 
-A standard workflow consists of two Python scripts (scaffolded via `pbpt_gen_template.py` or written directly):
+A standard workflow consists of two Python scripts (scaffolded via `pbpt_gen_template` or written directly):
 
 1. **Worker script** (`perform_analysis.py`) subclassing [`PBPTQProcessTool`](references/api-reference.md#pbptqprocesstool-worker-base-class):
    - Reads DB connection info from `--dbinfo <file.json>` (written with `0o600` permissions by the generator).
@@ -53,16 +56,16 @@ A standard workflow consists of two Python scripts (scaffolded via `pbpt_gen_tem
 
 ---
 
-## Quick Scaffolding with `pbpt_gen_template.py`
+## Quick Scaffolding with `pbpt_gen_template`
 
-Prefer scaffolding new projects with `pbpt_gen_template.py` when starting from scratch:
+Prefer scaffolding new projects with `pbpt_gen_template` when starting from scratch:
 
 - Local GNU Parallel (`bash`) OR Windows PowerShell (`powershell`):
   `pbpt_gen_template --output ./my_workflow --dbfile db_conn.txt --table my_task_jobs --prefix task --shell auto` (pass `--shell powershell` or `--shell bash` explicitly)
 - Slurm job array workflow with Singularity:
 
 ```bash
-pbpt_gen_template.py \
+pbpt_gen_template \
     --output ./my_workflow \
     --dbfile db_conn.txt \
     --table my_task_jobs \
@@ -229,7 +232,7 @@ if __name__ == "__main__":
 9. **Override table/schema from CLI**: `python gen_cmds.py --status --table other_tbl --schema eo_workflows`
 10. **Clean up queue tables**:
     - Single table: `python gen_cmds.py --drop -y`
-    - Database-wide sweep: `pbpt_clean_db.py -d db_conn.txt --all-schemas --drop --completed --drop-empty-schemas --vacuum -y`
+    - Database-wide sweep: `pbpt_clean_db -d db_conn.txt --all-schemas --drop --completed --drop-empty-schemas --vacuum -y`
 
 ---
 
@@ -254,8 +257,8 @@ On a `GenCmds` instance, you can call `get_jobs_status()`, `inspect_job(pid)`, `
 ## Common Pitfalls & Troubleshooting
 
 - **`SQLite support has been removed in v4.0.0`**: Never pass `sqlite_db_file=...` or include `"sqlite_db_file"` in `--dbinfo` JSON.
-- **`--drop` fails in non-interactive shells/CI**: Pass `-y` / `--yes` (`python gen_cmds.py --drop -y` or `pbpt_clean_db.py --drop ... -y`).
-- **Active tables skipped by `pbpt_clean_db.py`**: Tables with `pending > 0` or `running > 0` have state `ACTIVE` and require `--force` to drop.
+- **`--drop` fails in non-interactive shells/CI**: Pass `-y` / `--yes` (`python gen_cmds.py --drop -y` or `pbpt_clean_db --drop ... -y`).
+- **Active tables skipped by `pbpt_clean_db`**: Tables with `pending > 0` or `running > 0` have state `ACTIVE` and require `--force` to drop.
 - **Jobs stuck `Started=True, Completed=False, Error=False` after node preemption**: `get_job_errors()`, `--reset --error`, and `--rmouts --error` treat started-incomplete rows as errors so they can be inspected and retried cleanly.
 - **Output check failures overwrite DB status**: `--check` marks missing/corrupt outputs `Completed=False, Error=True`, while preserving any existing `ErrorInfo` on jobs that never completed.
 

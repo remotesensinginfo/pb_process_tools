@@ -20,7 +20,7 @@ class PBPTUtilsTest(unittest.TestCase):
     def test_package_init_logging_and_configure(self):
         import pbprocesstools
 
-        self.assertEqual(pbprocesstools.__version__, "4.1.0")
+        self.assertEqual(pbprocesstools.__version__, "4.2.0")
         self.assertIsInstance(pbprocesstools.py_sys_version_flt, float)
 
         orig_lvl = os.environ.get("PBPT_LOG_LVL")
@@ -181,19 +181,18 @@ class PBPTUtilsTest(unittest.TestCase):
                     target, sleep_period=0.01, wait_iters=0, use_except=True
                 )
 
-            # Simulate OSError and RSGISPyException during release triggering clean_file_locks
-            import rsgispy
-
-            with unittest.mock.patch(
-                "rsgispy.tools.files.release_file_lock",
+            # Simulate OSError during release triggering clean_file_locks
+            with unittest.mock.patch.object(
+                self.pbpt_utils,
+                "_delete_lock_file",
                 side_effect=OSError("perm"),
-            ):
+            ), unittest.mock.patch.object(
+                self.pbpt_utils,
+                "clean_file_locks",
+                wraps=self.pbpt_utils.clean_file_locks,
+            ) as mock_clean:
                 self.pbpt_utils.release_file_lock(target, timeout=3600)
-            with unittest.mock.patch(
-                "rsgispy.tools.files.release_file_lock",
-                side_effect=rsgispy.RSGISPyException("missing"),
-            ):
-                self.pbpt_utils.release_file_lock(target, timeout=3600)
+                mock_clean.assert_called_once_with(tmpdir, 3600)
 
             self.pbpt_utils.release_file_lock(target)
             self.assertTrue(
@@ -228,11 +227,9 @@ class PBPTUtilsTest(unittest.TestCase):
             self.assertTrue(os.path.exists(fresh_lock))
 
             # Clean with empty dir_path falls back to "."
-            with unittest.mock.patch(
-                "rsgispy.tools.files.clean_file_locks"
-            ) as mock_clean:
+            with unittest.mock.patch("glob.glob", return_value=[]) as mock_glob:
                 self.pbpt_utils.clean_file_locks("", timeout=10)
-                mock_clean.assert_called_once_with(".", timeout=10)
+                mock_glob.assert_called_once_with(os.path.join(".", ".*.lok"))
 
     def test_json_helper_full(self):
         with tempfile.TemporaryDirectory() as tmpdir:

@@ -25,17 +25,17 @@ pb_process_tools - Base utilities for batch processing data.
 # Author: Pete Bunting
 # Email: pfb@aber.ac.uk
 # Date: 25/03/2020
-# Version: 4.1.0
+# Version: 4.2.0
 
+import glob
 import importlib
 import os
 import pathlib
 import shutil
+import string
+import uuid
 from abc import ABC
 from datetime import datetime
-
-import rsgispy.tools.files
-import rsgispy.tools.strings
 
 
 class PBPTProcessToolsBase(ABC):
@@ -52,7 +52,7 @@ class PBPTProcessToolsBase(ABC):
         :param size: The length of the returned string.
         :return: String of length ``size``.
         """
-        return rsgispy.tools.strings.uid_generator(size=size)
+        return str(uuid.uuid4()).replace("-", "")[:size]
 
     def generate_readable_timestamp_str(self):
         """
@@ -61,6 +61,13 @@ class PBPTProcessToolsBase(ABC):
         :return: Timestamp string formatted as ``YYYYMMDD_HHMMSS``.
         """
         return datetime.now().strftime("%Y%m%d_%H%M%S")
+
+    @staticmethod
+    def _find_single_file(dir_path, file_search):
+        files = glob.glob(os.path.join(dir_path, file_search))
+        if len(files) != 1:
+            return None
+        return files[0]
 
     def find_file(self, dir_path, file_search):
         """
@@ -71,10 +78,10 @@ class PBPTProcessToolsBase(ABC):
         :return: Single matching file path, or ``None`` if zero or multiple files match.
         """
         if isinstance(dir_path, str):
-            return rsgispy.tools.files.find_file_none(dir_path, file_search)
+            return self._find_single_file(dir_path, file_search)
 
         for c_dir_path in dir_path:
-            found = rsgispy.tools.files.find_file_none(c_dir_path, file_search)
+            found = self._find_single_file(c_dir_path, file_search)
             if found is not None:
                 return found
         return None
@@ -89,9 +96,20 @@ class PBPTProcessToolsBase(ABC):
                            files match; otherwise return ``None``.
         :return: Matched file path, or ``None`` if ``rtn_except=False``.
         """
-        return rsgispy.tools.files.find_first_file(
-            dir_path, file_search, rtn_except=rtn_except
-        )
+        files = []
+        for root, _, _ in os.walk(dir_path):
+            files = glob.glob(os.path.join(root, file_search))
+            if files:
+                break
+
+        if len(files) == 1:
+            return files[0]
+        if rtn_except:
+            raise FileNotFoundError(
+                f"Could not find a single file ({file_search}) in {dir_path}; "
+                f"found {len(files)} files."
+            )
+        return None
 
     def get_file_basename(
         self, file_path, check_valid=False, n_comps=0, rm_n_exts=1
@@ -108,12 +126,32 @@ class PBPTProcessToolsBase(ABC):
                           pass 0 to strip all extensions).
         :return: Extracted basename string.
         """
-        return rsgispy.tools.files.get_file_basename(
-            file_path,
-            check_valid=check_valid,
-            n_comps=n_comps,
-            rm_n_exts=rm_n_exts,
-        )
+        file_base_name = os.path.basename(file_path)
+        n_exts = file_base_name.count(".")
+        if (rm_n_exts == 0) or (rm_n_exts > n_exts):
+            rm_n_exts = n_exts
+
+        basename = file_base_name
+        if n_exts > 0:
+            for _ in range(rm_n_exts):
+                basename = os.path.splitext(basename)[0]
+
+        if check_valid:
+            basename = basename.replace(" ", "_")
+            for punct in string.punctuation:
+                if punct not in ("_", "-"):
+                    basename = basename.replace(punct, "")
+
+        if n_comps > 0:
+            basename_split = basename.split("_")
+            if len(basename_split) < n_comps:
+                raise ValueError(
+                    "The number of components specified is more than the number "
+                    "of components in the basename."
+                )
+            basename = "_".join(basename_split[:n_comps])
+
+        return basename
 
     def create_dir(self, dir_path, use_abs_path=True, add_uid=False):
         """
@@ -173,8 +211,8 @@ class PBPTProcessToolsBase(ABC):
             return importlib.import_module("rsgispy.tools.checkdatasets")
         except ImportError as err:
             raise ImportError(
-                f"To check a '{file_type}' file is valid, rsgispy.tools.checkdatasets "
-                f"must be available."
+                f"To check a '{file_type}' file is valid, install optional "
+                f"geospatial dependencies (e.g., pip install \"pb_process_tools[geospatial]\")."
             ) from err
 
     @classmethod

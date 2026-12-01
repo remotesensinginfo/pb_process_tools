@@ -25,7 +25,7 @@ pb_process_tools - this file has classes for batch processing data using a queue
 # Author: Pete Bunting
 # Email: pfb@aber.ac.uk
 # Date: 13/05/2020
-# Version: 4.1.0
+# Version: 4.2.0
 
 import argparse
 import concurrent.futures
@@ -33,6 +33,7 @@ import ctypes
 import datetime
 import hashlib
 import importlib
+import importlib.util
 import json
 import logging
 import os
@@ -231,8 +232,14 @@ def _create_db_engine(
     url = sqlalchemy.engine.make_url(db_conn_str)
     if url.get_backend_name() == "sqlite":
         return sqlalchemy.create_engine(db_conn_str, pool_pre_ping=True)
+    target_conn: Any = db_conn_str
+    if (
+        url.drivername == "postgresql"
+        and importlib.util.find_spec("psycopg") is not None
+    ):
+        target_conn = url.set(drivername="postgresql+psycopg")
     return sqlalchemy.create_engine(
-        db_conn_str,
+        target_conn,
         pool_pre_ping=True,
         pool_size=pool_size,
         max_overflow=max_overflow,

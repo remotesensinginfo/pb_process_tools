@@ -1,7 +1,7 @@
 Gemini Skill for Code Generation
 ==================================
 
-``pb_process_tools`` includes a Gemini Agent Skill in the repository under ``skills/pb-process-tools/`` so you can import accurate v4.x ``pb_process_tools`` knowledge (PostgreSQL job queues, ``PBPTQProcessTool``, ``PBPTGenQProcessToolCmds``, Slurm job arrays, ``pbpt_gen_template.py``, ``pbpt_clean_db.py``, and ``rsgispy`` integration) directly into Gemini for code generation.
+``pb_process_tools`` includes a Gemini Agent Skill in the repository under ``skills/pb-process-tools/`` so you can import accurate v4.x ``pb_process_tools`` knowledge (PostgreSQL job queues, ``PBPTQProcessTool``, ``PBPTGenQProcessToolCmds``, Slurm job arrays, ``pbpt_gen_template``, ``pbpt_clean_db``, and ``rsgispy`` integration) directly into Gemini for code generation.
 
 What Is Included
 ----------------

@@ -1,10 +1,10 @@
 Command Line Tools
 ==================
 
-``pb_process_tools`` provides two standalone CLI utilities (``pbpt_gen_template.py`` and ``pbpt_clean_db.py``) plus standardised CLI interfaces on generated ``GenCmds`` and ``ProcessCmd`` scripts.
+``pb_process_tools`` provides two standalone CLI utilities (``pbpt_gen_template`` and ``pbpt_clean_db``) plus standardised CLI interfaces on generated ``GenCmds`` and ``ProcessCmd`` scripts.
 
-pbpt_gen_template (or pbpt_gen_template.py)
--------------------------------------------
+pbpt_gen_template
+-----------------
 
 Scaffolds a complete workflow directory containing:
 
@@ -30,14 +30,14 @@ Options::
 * ``--overwrite``: Overwrite existing template files if present.
 
 
-pbpt_clean_db.py (or pbpt_clean_db)
-------------------------------------
+pbpt_clean_db
+-------------
 
 Inspects a PostgreSQL database for ``pb_process_tools`` job queue tables and safely removes leftover tables without touching unrelated application tables. Active tables (with pending or running jobs) are skipped unless ``--force`` is provided.
 
 Options::
 
-    pbpt_clean_db.py [-d DBFILE | --db-conn-str URL] [options]
+    pbpt_clean_db [-d DBFILE | --db-conn-str URL] [options]
 
 Connection & Scope:
 

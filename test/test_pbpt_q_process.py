@@ -278,12 +278,7 @@ class PBPTQProcessTest(unittest.TestCase):
         os.name == "nt", "Singularity is only supported on Linux/POSIX."
     )
     def test_gen_template_script_singularity_spacing(self):
-        script_path = os.path.abspath(
-            os.path.join(os.path.dirname(__file__), "..", "bin", "pbpt_gen_template.py")
-        )
-        spec = importlib.util.spec_from_file_location("pbpt_gen_template", script_path)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        from pbprocesstools import pbpt_gen_template as mod
 
         with tempfile.TemporaryDirectory() as tmpdir:
             with self.assertRaises(ValueError):
@@ -642,9 +637,6 @@ class PBPTQProcessTest(unittest.TestCase):
                 gen.create_slurm_sub_sh("bad", 1024, log_dir, n_jobs=0)
 
     def test_gen_template_exposes_table_schema_partition_array_and_optional_dbfile(self):
-        script_path = os.path.abspath(
-            os.path.join(os.path.dirname(__file__), "..", "bin", "pbpt_gen_template.py")
-        )
         repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -655,7 +647,7 @@ class PBPTQProcessTest(unittest.TestCase):
 
             # Omitting --table fails cleanly
             proc_missing = subprocess.run(
-                [sys.executable, script_path, "-o", tmpdir],
+                [sys.executable, "-m", "pbprocesstools.pbpt_gen_template", "-o", tmpdir],
                 env=env,
                 capture_output=True,
                 text=True,
@@ -666,7 +658,8 @@ class PBPTQProcessTest(unittest.TestCase):
             proc = subprocess.run(
                 [
                     sys.executable,
-                    script_path,
+                    "-m",
+                    "pbprocesstools.pbpt_gen_template",
                     "-o",
                     tmpdir,
                     "-p",
@@ -843,14 +836,41 @@ class PBPTQProcessTest(unittest.TestCase):
 
         with unittest.mock.patch("sqlalchemy.create_engine") as mock_ce:
             _create_db_engine(
-                "postgresql+psycopg2://u:p@localhost/db", pool_size=3, max_overflow=1
+                "postgresql+psycopg://u:p@localhost/db", pool_size=3, max_overflow=1
             )
             mock_ce.assert_called_once_with(
-                "postgresql+psycopg2://u:p@localhost/db",
+                "postgresql+psycopg://u:p@localhost/db",
                 pool_pre_ping=True,
                 pool_size=3,
                 max_overflow=1,
             )
+
+            mock_ce.reset_mock()
+            with unittest.mock.patch(
+                "importlib.util.find_spec",
+                side_effect=lambda name: None,
+            ):
+                _create_db_engine(
+                    "postgresql://u:p@localhost/db", pool_size=2, max_overflow=0
+                )
+            mock_ce.assert_called_once_with(
+                "postgresql://u:p@localhost/db",
+                pool_pre_ping=True,
+                pool_size=2,
+                max_overflow=0,
+            )
+
+            mock_ce.reset_mock()
+            with unittest.mock.patch(
+                "importlib.util.find_spec",
+                side_effect=lambda name: object() if name == "psycopg" else None,
+            ):
+                _create_db_engine(
+                    "postgresql://u:p@localhost/db", pool_size=2, max_overflow=0
+                )
+            called_target = mock_ce.call_args[0][0]
+            self.assertEqual(called_target.drivername, "postgresql+psycopg")
+            self.assertEqual(called_target.password, "p")
 
         base_mixin = _DBSessionMixin()
         base_mixin._init_db_state()
@@ -1254,8 +1274,8 @@ class PBPTQProcessTest(unittest.TestCase):
 
         # 1) Password masking helper
         self.assertEqual(
-            _mask_db_url("postgresql+psycopg2://alice:s3cr3t@db.example.com:5432/q"),
-            "postgresql+psycopg2://alice:***@db.example.com:5432/q",
+            _mask_db_url("postgresql+psycopg://alice:s3cr3t@db.example.com:5432/q"),
+            "postgresql+psycopg://alice:***@db.example.com:5432/q",
         )
         self.assertEqual(_mask_db_url(":::not-a-url"), "<invalid-db-url>")
 
@@ -1455,7 +1475,7 @@ class PBPTQProcessTest(unittest.TestCase):
             # 10) check_db_info masks password in ConnectionError message
             bad_conn_worker = _DummyWorker()
             bad_conn_worker.queue_db_info = {
-                "db_conn_str": "postgresql+psycopg2://user:topsecret@127.0.0.1:1/missing",
+                "db_conn_str": "postgresql+psycopg://user:topsecret@127.0.0.1:1/missing",
                 "db_table_name": "task_regress",
             }
             with unittest.mock.patch.object(
@@ -1471,12 +1491,7 @@ class PBPTQProcessTest(unittest.TestCase):
                 self.assertIn("***", str(conn_ctx.exception))
 
     def test_gen_template_all_variants_and_overwrite(self):
-        script_path = os.path.abspath(
-            os.path.join(os.path.dirname(__file__), "..", "bin", "pbpt_gen_template.py")
-        )
-        spec = importlib.util.spec_from_file_location("pbpt_gen_template", script_path)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        from pbprocesstools import pbpt_gen_template as mod
 
         with self.assertRaises(FileNotFoundError):
             mod.gen_pb_process_tools_template(
@@ -1642,7 +1657,6 @@ class PBPTQProcessTest(unittest.TestCase):
             ps_tmpl_dir = os.path.join(tmpdir, "ps_tmpl")
             os.makedirs(ps_tmpl_dir)
             repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-            script_path = os.path.join(repo_root, "bin", "pbpt_gen_template.py")
             env = dict(os.environ)
             env["PYTHONPATH"] = repo_root + (
                 os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
@@ -1651,7 +1665,8 @@ class PBPTQProcessTest(unittest.TestCase):
             proc = subprocess.run(
                 [
                     sys.executable,
-                    script_path,
+                    "-m",
+                    "pbprocesstools.pbpt_gen_template",
                     "-o",
                     ps_tmpl_dir,
                     "-p",
@@ -1721,13 +1736,12 @@ class PBPTQProcessTest(unittest.TestCase):
                 out_marker_dir = os.path.join(tmpdir, "ps_markers")
                 os.makedirs(out_marker_dir)
                 pathlib.Path(worker_script).write_text(
-                    "import json, sys, pathlib\n"
-                    "import rsgispy.tools.strings\n"
+                    "import json, sys, pathlib, uuid\n"
                     "# Write a unique marker per worker run\n"
                     "assert '--dbinfo' in sys.argv\n"
                     "dbinfo = json.loads(pathlib.Path(sys.argv[sys.argv.index('--dbinfo') + 1]).read_text())\n"
                     "assert dbinfo['db_table_name'] == 'ps_live_tbl'\n"
-                    f"marker = pathlib.Path({out_marker_dir!r}) / (rsgispy.tools.strings.uid_generator(8) + '.ok')\n"
+                    f"marker = pathlib.Path({out_marker_dir!r}) / (uuid.uuid4().hex[:8] + '.ok')\n"
                     "marker.write_text('ok')\n"
                     "sys.stderr.write('worker info log line\\n')\n",
                     encoding="utf-8",

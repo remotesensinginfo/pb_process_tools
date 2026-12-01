@@ -13,22 +13,25 @@ Full documentation, installation guides, CLI references, and examples (including
 
 ## Installation
 
-Install `pb_process_tools` (v4.1.0) from the source directory (where `pyproject.toml` is located):
+Install `pb_process_tools` (v4.2.0, core dependencies: `sqlalchemy>=2.0`, `tqdm`, `psycopg`) from the source directory (where `pyproject.toml` is located):
 
 ```bash
 pip install .
 ```
 
-Include PostgreSQL driver support (`psycopg2-binary`) or development/test dependencies:
+> **Note**: Pure-Python `psycopg` uses your system PostgreSQL client library (`libpq` — e.g., via `conda install -c conda-forge psycopg`, `brew install libpq`, or `apt install libpq5`). Alternatively, install `pip install "psycopg[binary]"`.
+
+Optional extras:
 
 ```bash
-pip install ".[postgres]"
-pip install ".[dev]"
+pip install ".[geospatial]"   # Adds rsgispy for gdal_image / gdal_vector / hdf5 checks
+pip install ".[dev]"          # Adds pytest, black, and pylint
+pip install ".[docs]"         # Adds Sphinx documentation dependencies
 ```
 
 ## Quick Start
 
-1. Provide your PostgreSQL SQLAlchemy connection string (for example in a file `db_conn.txt` containing `postgresql+psycopg2://user:password@host:5432/dbname`, or via the `PBPT_DB_CONN_STR` environment variable).
+1. Provide your PostgreSQL SQLAlchemy connection string (for example in a file `db_conn.txt` containing `postgresql+psycopg://user:password@host:5432/dbname`, or via the `PBPT_DB_CONN_STR` environment variable).
 2. Generate a template workflow with a unique `--table` name for the task (defaults to `.ps1` PowerShell scripts on Windows and `.sh` Bash/GNU Parallel scripts on Linux/macOS, or pass `--shell powershell` / `--shell bash`):
 
 ```bash

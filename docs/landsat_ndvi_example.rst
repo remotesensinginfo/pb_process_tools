@@ -1,7 +1,7 @@
 Example: Calculating NDVI for Landsat Images using rsgispy
 ==========================================================
 
-This example demonstrates a complete batch workflow using ``pb_process_tools`` v4.1.0 and ``rsgispy`` to calculate Normalised Difference Vegetation Index (NDVI) across a directory of multi-band Landsat surface reflectance images.
+This example demonstrates a complete batch workflow using ``pb_process_tools`` v4.2.0 and ``rsgispy`` to calculate Normalised Difference Vegetation Index (NDVI) across a directory of multi-band Landsat surface reflectance images.
 
 Each scene is processed independently by parallel workers (on Slurm using a job array or on a local workstation using GNU Parallel), tracked in a dedicated PostgreSQL queue table, verified in parallel, and cleaned up afterwards.
 
@@ -16,12 +16,12 @@ Overview
 1. Generate the Project Scaffold
 --------------------------------
 
-Configure your PostgreSQL connection string in ``db_conn.txt`` (e.g., ``postgresql+psycopg2://eo_user:secret@dbhost:5432/processing``) or export ``PBPT_DB_CONN_STR``. Then scaffold the workflow:
+Configure your PostgreSQL connection string in ``db_conn.txt`` (e.g., ``postgresql+psycopg://eo_user:secret@dbhost:5432/processing``) or export ``PBPT_DB_CONN_STR``. Then scaffold the workflow:
 
 .. code-block:: bash
 
     mkdir -p landsat_ndvi_workflow
-    pbpt_gen_template.py \
+    pbpt_gen_template \
         --output landsat_ndvi_workflow \
         --dbfile db_conn.txt \
         --table landsat_ndvi \
@@ -262,5 +262,5 @@ Update ``lndvi_gen_cmds.py`` to scan input Landsat scenes, determine the Red/NIR
    .. code-block:: bash
 
        python lndvi_gen_cmds.py --drop -y
-       # Or sweep all finished tables across schemas with pbpt_clean_db.py:
-       pbpt_clean_db.py -d db_conn.txt --all-schemas --drop --completed --drop-empty-schemas --vacuum -y
+       # Or sweep all finished tables across schemas with pbpt_clean_db:
+       pbpt_clean_db -d db_conn.txt --all-schemas --drop --completed --drop-empty-schemas --vacuum -y

@@ -12,15 +12,14 @@ pb_process_tools - Generate template scripts for batch processing workflows.
 # Author: Pete Bunting
 # Email: pfb@aber.ac.uk
 # Date: 6/1/2023
-# Version: 4.1.0
+# Version: 4.2.0
 #
 ############################################################################
 
 import argparse
+import json
 import os
 import shlex
-
-import jinja2
 
 from pbprocesstools.pbpt_process import PBPTProcessToolsBase
 from pbprocesstools.pbpt_q_process import PBPTGenQProcessToolCmds
@@ -32,8 +31,11 @@ try:
 except ImportError:
     BLACK_AVAIL = False
 
-pbpt_process_cmd_code_tmplt = """
-import logging
+
+def _render_process_cmd_code(ana_py_file: str) -> str:
+    """Render the worker script (perform_analysis.py) template."""
+    ana_py_file_lit = json.dumps(ana_py_file)
+    return f"""import logging
 import os
 
 from pbprocesstools.pbpt_q_process import PBPTQProcessTool
@@ -43,7 +45,7 @@ logger = logging.getLogger(__name__)
 
 class ProcessCmd(PBPTQProcessTool):
     def __init__(self):
-        super().__init__(cmd_name="{{ ana_py_file }}", descript=None)
+        super().__init__(cmd_name={ana_py_file_lit}, descript=None)
 
     def do_processing(self, **kwargs):
         print("** Implemented your analysis here **")
@@ -74,13 +76,91 @@ if __name__ == "__main__":
 """
 
 
-pbpt_gen_cmds_cls_tmplt = """
-import glob
+def _render_gen_cmds_cls_code(
+    *,
+    ana_py_file: str,
+    dbfile: str | None,
+    ana_py_mod: str,
+    sing_cmd: str,
+    use_slurm: bool,
+    use_powershell: bool,
+    use_singularity: bool,
+    slurm_module_load: str,
+    file_prefix: str,
+    db_table_name: str,
+    db_schema: str | None,
+    partition: str,
+    use_array: bool,
+    max_concurrent: int | None,
+) -> str:
+    """Render the queue generator script (gen_cmds.py) template."""
+    sys_import = "import sys\n" if use_powershell else ""
+    ana_py_file_lit = json.dumps(ana_py_file)
+    ana_py_mod_lit = json.dumps(ana_py_mod)
+
+    if use_slurm:
+        run_script_lit = json.dumps(f"{file_prefix}run_exe_analysis.sh")
+        job_dir_lit = json.dumps(f"{file_prefix}job_scripts")
+        db_info_lit = json.dumps(f"{file_prefix}pbpt_lcl_db_info.json")
+        module_load_lit = json.dumps(slurm_module_load)
+        exe_block = f"""        self.create_slurm_sub_sh(
+            "job name",  # Provide a name for the job
+            16448,  # Memory per core in MB (--mem-per-cpu); set mem_total_mb for --mem
+            "/path/to/logs",  # Directory where Slurm console logs will be written
+            run_script={run_script_lit},
+            job_dir={job_dir_lit},
+            db_info_file={db_info_lit},
+            # account_name=None,
+            n_cores_per_job=5,
+            n_xtr_cmds=5,
+            n_jobs=5,
+            job_time_limit="2-23:59",
+            module_load={module_load_lit},
+            partition={partition!r},
+            use_array={bool(use_array)!r},
+            max_concurrent={max_concurrent!r},
+            # mem_total_mb=None,
+            # qos=None,
+            # constraint=None,
+            # gres=None,
+            # extra_sbatch_args=None,
+        )"""
+    elif use_powershell:
+        run_script_lit = json.dumps(f"{file_prefix}run_exe_analysis.ps1")
+        db_info_lit = json.dumps(f"{file_prefix}pbpt_lcl_db_info.json")
+        exe_block = f"""        self.create_powershell_exe(
+            run_script={run_script_lit},
+            n_cores=10,
+            db_info_file={db_info_lit},
+        )"""
+    else:
+        run_script_lit = json.dumps(f"{file_prefix}run_exe_analysis.sh")
+        cmds_sh_lit = json.dumps(f"{file_prefix}pbpt_cmds_lst.sh")
+        db_info_lit = json.dumps(f"{file_prefix}pbpt_lcl_db_info.json")
+        exe_block = f"""        self.create_shell_exe(
+            run_script={run_script_lit},
+            cmds_sh_file={cmds_sh_lit},
+            n_cores=10,
+            db_info_file={db_info_lit},
+        )"""
+
+    if use_singularity:
+        script_cmd_line = f'    script_cmd = f"{sing_cmd} python {{py_script}}"'
+    elif use_powershell:
+        script_cmd_line = '    script_cmd = f\'"{sys.executable}" "{py_script}"\''
+    else:
+        script_cmd_line = '    script_cmd = f"python {py_script}"'
+
+    db_conn_line = (
+        f"        db_conn_file={json.dumps(dbfile)},\n"
+        if dbfile is not None
+        else ""
+    )
+
+    return f"""import glob
 import logging
 import os
-{% if use_powershell %}import sys
-{% endif %}
-
+{sys_import}
 from pbprocesstools.pbpt_q_process import PBPTGenQProcessToolCmds
 
 logger = logging.getLogger(__name__)
@@ -99,7 +179,7 @@ class GenCmds(PBPTGenQProcessToolCmds):
         # Loop through the reference images to create the jobs
         for ref_img in ref_imgs:
             basename = self.get_file_basename(ref_img)
-            output_file = os.path.join(kwargs["out_dir"], f"{basename}.tif")
+            output_file = os.path.join(kwargs["out_dir"], f"{{basename}}.tif")
             if not os.path.exists(output_file):
                 c_dict = dict()
                 c_dict["input1"] = ""
@@ -117,67 +197,24 @@ class GenCmds(PBPTGenQProcessToolCmds):
         # Pass --append to insert only new jobs or --dry-run to preview.
         self.pop_params_db()
 
-{% if use_slurm %}
-        self.create_slurm_sub_sh(
-            "job name",  # Provide a name for the job
-            16448,  # Memory per core in MB (--mem-per-cpu); set mem_total_mb for --mem
-            "/path/to/logs",  # Directory where Slurm console logs will be written
-            run_script="{{ file_prefix }}run_exe_analysis.sh",
-            job_dir="{{ file_prefix }}job_scripts",
-            db_info_file="{{ file_prefix }}pbpt_lcl_db_info.json",
-            # account_name=None,
-            n_cores_per_job=5,
-            n_xtr_cmds=5,
-            n_jobs=5,
-            job_time_limit="2-23:59",
-            module_load="{{ slurm_module_load }}",
-            partition={{ partition_repr }},
-            use_array={{ use_array }},
-            max_concurrent={{ max_concurrent_repr }},
-            # mem_total_mb=None,
-            # qos=None,
-            # constraint=None,
-            # gres=None,
-            # extra_sbatch_args=None,
-        )
-{% elif use_powershell %}
-        self.create_powershell_exe(
-            run_script="{{ file_prefix }}run_exe_analysis.ps1",
-            n_cores=10,
-            db_info_file="{{ file_prefix }}pbpt_lcl_db_info.json",
-        )
-{% else %}
-        self.create_shell_exe(
-            run_script="{{ file_prefix }}run_exe_analysis.sh",
-            cmds_sh_file="{{ file_prefix }}pbpt_cmds_lst.sh",
-            n_cores=10,
-            db_info_file="{{ file_prefix }}pbpt_lcl_db_info.json",
-        )
-{% endif %}
+{exe_block}
 
 
 if __name__ == "__main__":
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    py_script = os.path.join(script_dir, "{{ ana_py_file }}")
-{% if use_singularity %}
-    script_cmd = f"{{ sing_cmd }} python {py_script}"
-{% elif use_powershell %}
-    script_cmd = f'"{sys.executable}" "{py_script}"'
-{% else %}
-    script_cmd = f"python {py_script}"
-{% endif %}
+    py_script = os.path.join(script_dir, {ana_py_file_lit})
+{script_cmd_line}
 
-    process_tools_mod = "{{ ana_py_mod }}"
+    process_tools_mod = {ana_py_mod_lit}
     process_tools_cls = "ProcessCmd"
 
     # Uses db_conn_file if given; otherwise reads PBPT_DB_CONN_STR from environment.
     create_tools = GenCmds(
         cmd=script_cmd,
-        {% if dbfile is not none %}db_conn_file="{{ dbfile }}",{% endif %}
-        process_tools_mod=process_tools_mod,
+{db_conn_line}        process_tools_mod=process_tools_mod,
         process_tools_cls=process_tools_cls,
-        db_table_name={{ db_table_name_repr }},
-        db_schema={{ db_schema_repr }},
+        db_table_name={json.dumps(db_table_name)},
+        db_schema={json.dumps(db_schema) if db_schema is not None else "None"},
     )
     create_tools.parse_cmds()
 """
@@ -292,30 +329,23 @@ def gen_pb_process_tools_template(
         "module load parallel singularity" if use_singularity else "module load parallel"
     )
 
-    render_ctx = {
-        "ana_py_file": ana_py_file_base,
-        "dbfile": dbfile,
-        "ana_py_mod": ana_py_mod,
-        "sing_cmd": sing_cmd,
-        "use_slurm": bool(use_slurm),
-        "use_powershell": use_powershell,
-        "use_singularity": use_singularity,
-        "slurm_module_load": slurm_module_load,
-        "file_prefix": file_prefix,
-        "db_table_name_repr": repr(db_table_name),
-        "db_schema_repr": repr(db_schema),
-        "partition_repr": repr(partition),
-        "use_array": repr(bool(use_array)),
-        "max_concurrent_repr": repr(max_concurrent),
-    }
-
-    pbpt_gen_cmds_cls_tmplt_jj = jinja2.Template(pbpt_gen_cmds_cls_tmplt)
-    pbpt_gen_cmds_cls_code = pbpt_gen_cmds_cls_tmplt_jj.render(**render_ctx)
-
-    pbpt_process_cmd_code_tmplt_jj = jinja2.Template(pbpt_process_cmd_code_tmplt)
-    pbpt_process_cmd_code = pbpt_process_cmd_code_tmplt_jj.render(
-        ana_py_file=ana_py_file_base
+    pbpt_gen_cmds_cls_code = _render_gen_cmds_cls_code(
+        ana_py_file=ana_py_file_base,
+        dbfile=dbfile,
+        ana_py_mod=ana_py_mod,
+        sing_cmd=sing_cmd,
+        use_slurm=bool(use_slurm),
+        use_powershell=use_powershell,
+        use_singularity=use_singularity,
+        slurm_module_load=slurm_module_load,
+        file_prefix=file_prefix,
+        db_table_name=db_table_name,
+        db_schema=db_schema,
+        partition=partition,
+        use_array=bool(use_array),
+        max_concurrent=max_concurrent,
     )
+    pbpt_process_cmd_code = _render_process_cmd_code(ana_py_file=ana_py_file_base)
 
     if BLACK_AVAIL:
         pbpt_gen_cmds_cls_code = black.format_str(
@@ -375,7 +405,7 @@ def gen_pb_process_tools_template(
 def build_arg_parser() -> argparse.ArgumentParser:
     """Build the CLI argument parser for pbpt_gen_template."""
     parser = argparse.ArgumentParser(
-        prog="pbpt_gen_template.py",
+        prog="pbpt_gen_template",
         description="Create template files using pb_process_tools",
     )
     parser.add_argument(

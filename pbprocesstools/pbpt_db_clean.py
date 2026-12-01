@@ -25,7 +25,7 @@ up leftover PostgreSQL job queue tables created by pb_process_tools.
 # Author: Pete Bunting
 # Email: pfb@aber.ac.uk
 # Date: 20/11/2026
-# Version: 4.1.0
+# Version: 4.2.0
 
 import argparse
 import datetime
@@ -632,7 +632,7 @@ def _format_table_report(tables: list[dict]) -> str:
 def build_arg_parser() -> argparse.ArgumentParser:
     """Build the CLI argument parser for pbpt_clean_db."""
     parser = argparse.ArgumentParser(
-        prog="pbpt_clean_db.py",
+        prog="pbpt_clean_db",
         description=(
             "Inspect and clean up leftover pb_process_tools job queue tables "
             "in a PostgreSQL database."

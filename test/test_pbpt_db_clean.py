@@ -35,11 +35,11 @@ class PBPTDatabaseCleanerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             conn_file = os.path.join(tmpdir, "db_conn.txt")
             pathlib.Path(conn_file).write_text(
-                "postgresql+psycopg2://u:p@host:5432/mydb\n"
+                "postgresql+psycopg://u:p@host:5432/mydb\n"
             )
             self.assertEqual(
                 resolve_db_conn_str(dbfile=conn_file),
-                "postgresql+psycopg2://u:p@host:5432/mydb",
+                "postgresql+psycopg://u:p@host:5432/mydb",
             )
             self.assertEqual(
                 resolve_db_conn_str(db_conn_str="  sqlite:///abc.db  "),
@@ -220,7 +220,7 @@ class PBPTDatabaseCleanerTest(unittest.TestCase):
 
     def test_postgres_schemas_size_and_vacuum_mocked(self):
         cleaner = PBPTDatabaseCleaner(
-            db_conn_str="postgresql+psycopg2://u:p@localhost:5432/db"
+            db_conn_str="postgresql+psycopg://u:p@localhost:5432/db"
         )
 
         mock_engine = unittest.mock.MagicMock()
@@ -372,9 +372,6 @@ class PBPTDatabaseCleanerTest(unittest.TestCase):
             self.assertEqual(listed[0]["state"], "FINISHED_WITH_ERRORS")
 
     def test_cli_script_and_interactive_modes(self):
-        script_path = os.path.abspath(
-            os.path.join(os.path.dirname(__file__), "..", "bin", "pbpt_clean_db.py")
-        )
         repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
         env = dict(os.environ)
         env["PYTHONPATH"] = repo_root + (
@@ -382,7 +379,7 @@ class PBPTDatabaseCleanerTest(unittest.TestCase):
         )
 
         help_proc = subprocess.run(
-            [sys.executable, script_path, "--help"],
+            [sys.executable, "-m", "pbprocesstools.pbpt_db_clean", "--help"],
             env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -437,7 +434,15 @@ class PBPTDatabaseCleanerTest(unittest.TestCase):
 
             # Subprocess --list --json
             list_proc = subprocess.run(
-                [sys.executable, script_path, "-d", conn_file, "--list", "--json"],
+                [
+                    sys.executable,
+                    "-m",
+                    "pbprocesstools.pbpt_db_clean",
+                    "-d",
+                    conn_file,
+                    "--list",
+                    "--json",
+                ],
                 env=env,
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
@@ -449,7 +454,15 @@ class PBPTDatabaseCleanerTest(unittest.TestCase):
 
             # Non-interactive --drop without --yes or --dry-run fails cleanly
             fail_proc = subprocess.run(
-                [sys.executable, script_path, "-d", conn_file, "--drop", "--completed"],
+                [
+                    sys.executable,
+                    "-m",
+                    "pbprocesstools.pbpt_db_clean",
+                    "-d",
+                    conn_file,
+                    "--drop",
+                    "--completed",
+                ],
                 env=env,
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
@@ -462,7 +475,8 @@ class PBPTDatabaseCleanerTest(unittest.TestCase):
             dry_proc = subprocess.run(
                 [
                     sys.executable,
-                    script_path,
+                    "-m",
+                    "pbprocesstools.pbpt_db_clean",
                     "-d",
                     conn_file,
                     "--drop",
@@ -482,7 +496,8 @@ class PBPTDatabaseCleanerTest(unittest.TestCase):
             drop_proc = subprocess.run(
                 [
                     sys.executable,
-                    script_path,
+                    "-m",
+                    "pbprocesstools.pbpt_db_clean",
                     "-d",
                     conn_file,
                     "--drop",

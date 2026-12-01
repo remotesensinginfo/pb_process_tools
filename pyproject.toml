@@ -23,13 +23,12 @@ classifiers = [
 dependencies = [
     "sqlalchemy>=2.0",
     "tqdm",
-    "jinja2",
-    "rsgispy",
+    "psycopg",
 ]
 
 [project.optional-dependencies]
-postgres = ["psycopg2-binary"]
-dev = ["pytest", "black"]
+geospatial = ["rsgispy"]
+dev = ["pytest", "black", "pylint"]
 docs = ["sphinx>=7.0", "sphinx-rtd-theme>=2.0"]
 
 [project.scripts]
@@ -41,7 +40,6 @@ Homepage = "https://github.com/remotesensinginfo/pb_process_tools"
 
 [tool.setuptools]
 packages = ["pbprocesstools"]
-script-files = ["bin/pbpt_gen_template.py", "bin/pbpt_clean_db.py"]
 
 [tool.setuptools.dynamic]
 version = {attr = "pbprocesstools.__version__"}

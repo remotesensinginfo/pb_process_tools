@@ -4,13 +4,13 @@ Get Started
 Install
 -------
 
-Install ``pb_process_tools`` (v4.1.0) with PostgreSQL driver support::
-
-    pip install ".[postgres]"
-
-or from source::
+Install ``pb_process_tools`` (v4.2.0, uses ``sqlalchemy>=2.0``, ``tqdm``, and ``psycopg``) from source::
 
     pip install .
+
+or with optional ``rsgispy`` geospatial validation checks::
+
+    pip install ".[geospatial]"
 
 Batch Processing Using a PostgreSQL Queue
 -----------------------------------------
@@ -172,4 +172,4 @@ Debug a single job directly with the worker script (runs without modifying the q
 Drop the task's queue table when finished, or clean leftover tables across the database::
 
     python gen_process_cmds.py --drop -y
-    pbpt_clean_db.py -d db_conn.txt --all-schemas --drop --completed -y
+    pbpt_clean_db -d db_conn.txt --all-schemas --drop --completed -y

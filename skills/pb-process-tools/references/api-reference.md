@@ -1,9 +1,9 @@
-# `pb_process_tools` API & CLI Reference (v4.1.0)
+# `pb_process_tools` API & CLI Reference (v4.2.0)
 
 ## Package Metadata & Logging (`pbprocesstools`)
 
 Version exports in `pbprocesstools`:
-- `__version__` / `PB_PROCESS_TOOLS_VERSION` (`"4.1.0"`)
+- `__version__` / `PB_PROCESS_TOOLS_VERSION` (`"4.2.0"`)
 - `PB_PROCESS_TOOLS_VERSION_MAJOR`, `PB_PROCESS_TOOLS_VERSION_MINOR`, `PB_PROCESS_TOOLS_VERSION_PATCH`
 - `PB_PROCESS_TOOLS_VERSION_INFO` / `PB_PROCESS_TOOLS_VERSION_OBJ`
 
@@ -13,10 +13,10 @@ Environment & logging configuration:
 - `PBPT_LOG_CFG`: Path to a JSON `logging.config.dictConfig` file (a template is shipped in `share/loggingconfig.json`).
 - `configure_logging(level=None)`: Configures root logging (`%(asctime)s - %(name)s - %(levelname)s - %(message)s`) if no root handlers exist; called automatically by `PBPTQProcessTool.std_run()`, `PBPTGenQProcessToolCmds.parse_cmds()`, and `pbpt_db_clean.main()`.
 
-PostgreSQL connection URL format:
+PostgreSQL connection URL format (`psycopg`):
 
 ```text
-postgresql+psycopg2://username:password@hostname:5432/database_name
+postgresql+psycopg://username:password@hostname:5432/database_name
 ```
 
 Connection resolution order in `PBPTGenQProcessToolCmds` and `PBPTDatabaseCleaner`:
@@ -155,7 +155,7 @@ Inherited by both `PBPTQProcessTool` and `PBPTGenQProcessToolCmds`:
 - `has_files(dir_path: str, recursive: bool = False) -> bool` (`@staticmethod`; raises `NotADirectoryError` if invalid dir)
 - `check_files(files_dict) -> tuple[bool, dict]`
 
-`check_files(files_dict)` specification values (keys are file paths):
+`check_files(files_dict)` specification values (keys are file paths; `gdal_image`, `gdal_vector`, and `hdf5` require the optional `geospatial` extra / `rsgispy`):
 - `"file"` — path exists (`os.path.exists`)
 - `"filesize"` — regular file with `st_size > 0`
 - `"gdal_image"` or dict:
@@ -168,7 +168,7 @@ Inherited by both `PBPTQProcessTool` and `PBPTGenQProcessToolCmds`:
 
 ---
 
-## `pbprocesstools.pbpt_utils` (Delegated to `rsgispy.tools`)
+## `pbprocesstools.pbpt_utils`
 
 ### `PBPTUtils`
 - `get_file_lock(input_file, sleep_period=1, wait_iters=120, use_except=False, timeout=3600) -> bool`
@@ -203,7 +203,7 @@ Inherited by both `PBPTQProcessTool` and `PBPTGenQProcessToolCmds`:
 
 ---
 
-## `pbprocesstools.pbpt_db_clean` & `pbpt_clean_db.py`
+## `pbprocesstools.pbpt_db_clean` & `pbpt_clean_db`
 
 ### Programmatic API
 - `resolve_db_conn_str(dbfile=None, db_conn_str=None) -> str`
@@ -220,13 +220,13 @@ Each returned table summary dict contains:
 
 ### CLI Reference
 
-#### `pbpt_clean_db.py` (or `pbpt_clean_db`)
+#### `pbpt_clean_db`
 - Connection & scope: `-d/--dbfile`, `--db-conn-str`, `--schema`, `--all-schemas`
 - Mode: `-l/--list` (default), `--json`, `--drop`, `-i/--interactive`, `--vacuum`
 - Selection filters (at least one required for `--drop`): `-t/--tables`, `--pattern`, `--completed`, `--empty`, `--finished`, `--older-than DAYS`, `--all`
 - Safety & extras: `--force` (allow dropping `ACTIVE`), `--drop-empty-schemas`, `--dry-run`, `-y/--yes` (required for non-interactive `--drop`)
 
-#### `pbpt_gen_template` (or `pbpt_gen_template.py`)
+#### `pbpt_gen_template`
 - Required: `-o/--output`, `-t/--table`
 - Optional: `-d/--dbfile`, `-p/--prefix`, `--schema`, `--shell {auto,bash,powershell}` (default `auto`: `powershell` on Windows, `bash` on POSIX), `--slurm`, `--partition` (default `"compute"`), `--array`, `--max_concurrent`, `--singularity`, `--sing_paths`, `--overwrite`
 - Generates: `<prefix>_gen_cmds.py`, `<prefix>_perform_analysis.py`, `run_gen_cmds.{sh,ps1}`, `run_status.{sh,ps1}`, `run_errors.{sh,ps1}`, `run_report.{sh,ps1}`, `run_reset_errs.{sh,ps1}`, `run_checks.{sh,ps1}` (forwards `"$@"` on Bash or `@args` on PowerShell).
