@@ -17,7 +17,7 @@ description: Generate, scaffold, debug, and run batch data processing workflows 
 
 ## Installation & Environment Setup
 
-Requires Python >= 3.9 (`sqlalchemy>=2.0`, `tqdm`, `jinja2`, `rsgispy`) plus a PostgreSQL driver (`psycopg2-binary` or `psycopg2`):
+Requires Python >= 3.12 (`sqlalchemy>=2.0`, `tqdm`, `jinja2`, `rsgispy`) plus a PostgreSQL driver (`psycopg2-binary` or `psycopg2`):
 
 ```bash
 pip install ".[postgres]"          # From pb_process_tools source root

@@ -33,13 +33,16 @@ import fnmatch
 import json
 import logging
 import os
-import sys
 from typing import Optional
 
 import sqlalchemy
 
 from pbprocesstools import configure_logging
-from pbprocesstools.pbpt_q_process import _DBSessionMixin, _normalize_schema
+from pbprocesstools.pbpt_q_process import (
+    _DBSessionMixin,
+    _is_interactive_stdin,
+    _normalize_schema,
+)
 from pbprocesstools.pbpt_utils import PBPTUtils
 
 logger = logging.getLogger(__name__)
@@ -901,7 +904,7 @@ def _run_drop_mode(
                 f"{skipped_names}"
             )
             return 0
-        if sys.stdin.isatty():
+        if _is_interactive_stdin():
             print(_format_table_report(droppable))
             resp = (
                 input(f"Drop these {len(droppable)} queue table(s)? [y/N]: ")

@@ -274,6 +274,9 @@ class PBPTQProcessTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 gen.reset_jobs()
 
+    @unittest.skipIf(
+        os.name == "nt", "Singularity is only supported on Linux/POSIX."
+    )
     def test_gen_template_script_singularity_spacing(self):
         script_path = os.path.abspath(
             os.path.join(os.path.dirname(__file__), "..", "bin", "pbpt_gen_template.py")
@@ -293,6 +296,7 @@ class PBPTQProcessTest(unittest.TestCase):
                 use_slurm=True,
                 singularity="/path/to/container.sif",
                 singularity_paths=["/data:/data"],
+                shell="bash",
             )
             run_gen = pathlib.Path(os.path.join(tmpdir, "run_gen_cmds.sh")).read_text()
             self.assertIn("container.sif python ", run_gen)

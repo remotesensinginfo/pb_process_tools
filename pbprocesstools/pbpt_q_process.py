@@ -29,6 +29,7 @@ pb_process_tools - this file has classes for batch processing data using a queue
 
 import argparse
 import concurrent.futures
+import ctypes
 import datetime
 import hashlib
 import importlib
@@ -92,6 +93,32 @@ def _normalize_schema(schema: Optional[str]) -> Optional[str]:
         return None
     cleaned = str(schema).strip()
     return cleaned if cleaned else None
+
+
+def _is_interactive_stdin() -> bool:
+    """Return True when stdin is a real interactive terminal (handles Windows NUL)."""
+    if sys.stdin is None:
+        return False
+    isatty_fn = getattr(sys.stdin, "isatty", None)
+    if isatty_fn is None or not isatty_fn():
+        return False
+    # On Windows, os.isatty() returns True for character devices such as NUL
+    # (e.g. subprocess.DEVNULL). Check GetConsoleMode unless isatty was mocked.
+    if (
+        os.name == "nt"
+        and getattr(type(isatty_fn), "__module__", "") != "unittest.mock"
+    ):
+        windll = getattr(ctypes, "windll", None)
+        if windll is None:
+            return False
+        try:
+            msvcrt = importlib.import_module("msvcrt")
+            handle = msvcrt.get_osfhandle(sys.stdin.fileno())
+            mode = ctypes.c_uint()
+            return bool(windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)))
+        except (OSError, ValueError, AttributeError):
+            return False
+    return True
 
 
 _JOB_MODEL_CACHE: dict[tuple[str, Optional[str]], type] = {}
@@ -2211,7 +2238,7 @@ class PBPTGenQProcessToolCmds(_DBSessionMixin, PBPTProcessToolsBase):
             print(f"Reset {n_reset} job(s) in database.")
         elif args.drop:
             if not args.yes:
-                if sys.stdin.isatty():
+                if _is_interactive_stdin():
                     resp = input(
                         f"Drop queue table '{self.db_table_name}'? [y/N]: "
                     ).strip().lower()

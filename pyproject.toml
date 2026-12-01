@@ -11,14 +11,11 @@ license = {file = "LICENSE.txt"}
 authors = [
     {name = "Pete Bunting", email = "petebunting@mac.com"},
 ]
-requires-python = ">=3.9"
+requires-python = ">=3.12"
 classifiers = [
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",

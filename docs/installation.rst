@@ -4,7 +4,7 @@ Installation
 Requirements
 ------------
 
-* Python 3.9 or later (CI tested on Python 3.10, 3.11, 3.12, 3.13, and 3.14)
+* Python 3.12 or later (CI tested on Python 3.12, 3.13, and 3.14)
 * PostgreSQL database server (for production job queues)
 * Core Python packages: ``sqlalchemy>=2.0``, ``tqdm``, ``jinja2``
 * PostgreSQL driver: ``psycopg2-binary`` (or ``psycopg2``)

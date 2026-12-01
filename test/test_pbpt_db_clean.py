@@ -568,6 +568,34 @@ class PBPTDatabaseCleanerTest(unittest.TestCase):
             self.assertIn("Aborted.", tty_buf.getvalue())
             self.assertIn("Dropped 1 table(s): t_running", tty_buf.getvalue())
 
+    def test_windows_nul_stdin_not_treated_as_interactive(self):
+        import types
+        from pbprocesstools import pbpt_q_process
+
+        fake_stdin = unittest.mock.MagicMock()
+        fake_stdin.isatty = lambda: True
+        fake_stdin.fileno = lambda: 0
+        fake_msvcrt = types.SimpleNamespace(get_osfhandle=lambda _fd: 123)
+
+        fake_kernel32 = unittest.mock.MagicMock()
+        fake_kernel32.GetConsoleMode.return_value = 0  # NUL device returns 0
+        fake_windll = types.SimpleNamespace(kernel32=fake_kernel32)
+
+        with unittest.mock.patch.object(pbpt_q_process.os, "name", "nt"):
+            with unittest.mock.patch.object(pbpt_q_process.sys, "stdin", fake_stdin):
+                with unittest.mock.patch.object(
+                    pbpt_q_process.ctypes, "windll", fake_windll, create=True
+                ):
+                    with unittest.mock.patch.object(
+                        pbpt_q_process.importlib,
+                        "import_module",
+                        return_value=fake_msvcrt,
+                    ):
+                        self.assertFalse(pbpt_q_process._is_interactive_stdin())
+
+                        fake_kernel32.GetConsoleMode.return_value = 1  # Real console
+                        self.assertTrue(pbpt_q_process._is_interactive_stdin())
+
 
 if __name__ == "__main__":
     unittest.main()
