@@ -25,7 +25,7 @@ pb_process_tools - this file has classes for batch processing data using a queue
 # Author: Pete Bunting
 # Email: pfb@aber.ac.uk
 # Date: 13/05/2020
-# Version: 4.2.0
+# Version: 4.2.1
 
 import argparse
 import concurrent.futures
@@ -1632,9 +1632,16 @@ class PBPTGenQProcessToolCmds(_DBSessionMixin, PBPTProcessToolsBase):
             )
             if params_to_insert:
                 with self._session_scope() as ses:
+                    max_pid = ses.execute(
+                        sqlalchemy.select(sqlalchemy.func.max(job_model.PID))
+                    ).scalar()
+                    next_pid = 0 if max_pid is None else int(max_pid) + 1
                     for start_idx in range(0, len(params_to_insert), batch_size):
                         chunk = params_to_insert[start_idx : start_idx + batch_size]
-                        rows = [{"JobParams": p} for p in chunk]
+                        rows = [
+                            {"PID": pid, "JobParams": p}
+                            for pid, p in enumerate(chunk, start=next_pid + start_idx)
+                        ]
                         ses.execute(sqlalchemy.insert(job_model), rows)
                     ses.commit()
             logger.info("Finished appending jobs to the database.")
@@ -1647,8 +1654,9 @@ class PBPTGenQProcessToolCmds(_DBSessionMixin, PBPTProcessToolsBase):
         Populate the job queue table with self.params.
 
         By default (append=False), drops and recreates the queue table before
-        bulk-inserting all parameter dicts. When append=True (or via --gen --append),
-        creates the table if missing and inserts only new jobs.
+        bulk-inserting all parameter dicts with 0-based PIDs. When append=True
+        (or via --gen --append), creates the table if missing and inserts only
+        new jobs.
         """
         if append is None:
             append = self.append_db
@@ -1681,7 +1689,10 @@ class PBPTGenQProcessToolCmds(_DBSessionMixin, PBPTProcessToolsBase):
                 with self._session_scope() as ses:
                     for start_idx in range(0, len(self.params), batch_size):
                         chunk = self.params[start_idx : start_idx + batch_size]
-                        rows = [{"JobParams": _sanitize_json(p)} for p in chunk]
+                        rows = [
+                            {"PID": pid, "JobParams": _sanitize_json(p)}
+                            for pid, p in enumerate(chunk, start=start_idx)
+                        ]
                         ses.execute(sqlalchemy.insert(job_model), rows)
                     ses.commit()
             logger.info("Written jobs to the database.")

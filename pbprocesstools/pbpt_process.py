@@ -25,7 +25,7 @@ pb_process_tools - Base utilities for batch processing data.
 # Author: Pete Bunting
 # Email: pfb@aber.ac.uk
 # Date: 25/03/2020
-# Version: 4.2.0
+# Version: 4.2.1
 
 import glob
 import importlib

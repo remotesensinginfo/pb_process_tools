@@ -4,7 +4,7 @@ Get Started
 Install
 -------
 
-Install ``pb_process_tools`` (v4.2.0, uses ``sqlalchemy>=2.0``, ``tqdm``, and ``psycopg``) from source::
+Install ``pb_process_tools`` (v4.2.1, uses ``sqlalchemy>=2.0``, ``tqdm``, and ``psycopg``) from source::
 
     pip install .
 

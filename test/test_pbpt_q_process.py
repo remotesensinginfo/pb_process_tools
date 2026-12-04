@@ -253,8 +253,8 @@ class PBPTQProcessTest(unittest.TestCase):
             self.assertEqual(rep["job_n"]["n_started"], 1)
             self.assertEqual(rep["job_n"]["n_errs"], 0)
 
-            # Reset specific PID via CLI (--reset --pids 1) without deleting out_1
-            gen.parse_cmds(["--reset", "--pids", "1"])
+            # Reset specific PID via CLI (--reset --pids 0) without deleting out_1
+            gen.parse_cmds(["--reset", "--pids", "0"])
             self.assertTrue(os.path.exists(out_1))
 
             report_pid_reset = os.path.join(tmpdir, "report_pid_reset.json")
@@ -360,6 +360,47 @@ class PBPTQProcessTest(unittest.TestCase):
             rep2 = json.loads(pathlib.Path(report_file).read_text())
             self.assertEqual(rep2["job_n"]["total_n_jobs"], 4)
 
+            # Verify 0-based sequential PIDs across initial append and subsequent appends
+            append_model = get_job_model("task_append")
+            eng = sqlalchemy.create_engine(db_url)
+            try:
+                with eng.connect() as conn:
+                    pids = [
+                        row[0]
+                        for row in conn.execute(
+                            sqlalchemy.select(append_model.PID).order_by(append_model.PID.asc())
+                        )
+                    ]
+                self.assertEqual(pids, [0, 1, 2, 3])
+            finally:
+                eng.dispose()
+
+            # Multi-batch pop_params_db also numbers PIDs starting at 0 across chunks
+            gen_batched = _DummyGen(
+                jobs_params=[
+                    {"out_file": out_1, "mode": "ok"},
+                    {"out_file": out_2, "mode": "ok"},
+                    {"out_file": out_3, "mode": "ok"},
+                ],
+                db_conn_str=db_url,
+                db_table_name="task_pop_batch",
+            )
+            gen_batched.gen_command_info()
+            gen_batched.pop_params_db(batch_size=2)
+            pop_model = get_job_model("task_pop_batch")
+            eng = sqlalchemy.create_engine(db_url)
+            try:
+                with eng.connect() as conn:
+                    pop_pids = [
+                        row[0]
+                        for row in conn.execute(
+                            sqlalchemy.select(pop_model.PID).order_by(pop_model.PID.asc())
+                        )
+                    ]
+                self.assertEqual(pop_pids, [0, 1, 2])
+            finally:
+                eng.dispose()
+
     def test_parallel_check_job_outputs(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             db_file = os.path.join(tmpdir, "parallel_check.db")
@@ -408,8 +449,8 @@ class PBPTQProcessTest(unittest.TestCase):
                 int(x)
                 for x in pathlib.Path(err_pids_file).read_text().strip().splitlines()
             ]
-            # item_3 (PID 4), bad_1 (PID 11), bad_2 (PID 12) should be sorted
-            self.assertEqual(err_pids, [4, 11, 12])
+            # item_3 (PID 3), bad_1 (PID 10), bad_2 (PID 11) should be sorted
+            self.assertEqual(err_pids, [3, 10, 11])
 
             # Running --check -w 4 again only checks remaining unchecked (the 3 errored ones)
             gen.parse_cmds(["--check", "-w", "4"])
@@ -512,9 +553,9 @@ class PBPTQProcessTest(unittest.TestCase):
             # 4) --inspect
             inspect_buf = io.StringIO()
             with contextlib.redirect_stdout(inspect_buf):
-                gen_live.parse_cmds(["--inspect", "2"])
+                gen_live.parse_cmds(["--inspect", "1"])
             inspected = json.loads(inspect_buf.getvalue())
-            self.assertEqual(inspected["PID"], 2)
+            self.assertEqual(inspected["PID"], 1)
             self.assertTrue(inspected["Error"])
             self.assertEqual(inspected["JobParams"]["mode"], "fail")
             self.assertIn("intentional processing failure", str(inspected["ErrorInfo"]))
@@ -524,14 +565,14 @@ class PBPTQProcessTest(unittest.TestCase):
 
             # 5) --errors and --limit
             all_errs = gen_live.get_job_errors(print_output=False)
-            self.assertEqual([e["PID"] for e in all_errs], [2, 3])
+            self.assertEqual([e["PID"] for e in all_errs], [1, 2])
 
             err_buf = io.StringIO()
             with contextlib.redirect_stdout(err_buf):
                 gen_live.parse_cmds(["--errors", "--limit", "1"])
             err_out = err_buf.getvalue()
-            self.assertIn("=== PID 2", err_out)
-            self.assertNotIn("=== PID 3", err_out)
+            self.assertIn("=== PID 1", err_out)
+            self.assertNotIn("=== PID 2", err_out)
 
             # 6) --drop requires --yes non-interactively, and drops when --yes passed
             with unittest.mock.patch("sys.stdin.isatty", return_value=False):
@@ -954,20 +995,20 @@ class PBPTQProcessTest(unittest.TestCase):
             gen.dispose_engine()
             gen.db_conn_str = db_url
 
-            # Debug -j 1 -p (prints params), -j 1 (executes without updating DB), -j 1 -r (removes outputs)
+            # Debug -j 0 -p (prints params), -j 0 (executes without updating DB), -j 0 -r (removes outputs)
             orig_argv = sys.argv
             try:
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):
-                    sys.argv = ["dummy_worker.py", "--dbinfo", db_info_path, "-j", "1", "-p"]
+                    sys.argv = ["dummy_worker.py", "--dbinfo", db_info_path, "-j", "0", "-p"]
                     _DummyWorker().std_run()
                 self.assertIn("dbg_out1.txt", buf.getvalue())
 
-                sys.argv = ["dummy_worker.py", "--dbinfo", db_info_path, "-j", "1"]
+                sys.argv = ["dummy_worker.py", "--dbinfo", db_info_path, "-j", "0"]
                 _DummyWorker().std_run()
                 self.assertTrue(os.path.exists(out_1))
 
-                sys.argv = ["dummy_worker.py", "--dbinfo", db_info_path, "-j", "1", "-r"]
+                sys.argv = ["dummy_worker.py", "--dbinfo", db_info_path, "-j", "0", "-r"]
                 _DummyWorker().std_run()
                 self.assertFalse(os.path.exists(out_1))
 
@@ -1081,7 +1122,7 @@ class PBPTQProcessTest(unittest.TestCase):
             with gen._session_scope() as ses:
                 ses.execute(
                     sqlalchemy.update(JobModel)
-                    .where(JobModel.PID == 1)
+                    .where(JobModel.PID == 0)
                     .values(
                         Started=True,
                         Completed=True,
@@ -1091,7 +1132,7 @@ class PBPTQProcessTest(unittest.TestCase):
                 )
                 ses.execute(
                     sqlalchemy.update(JobModel)
-                    .where(JobModel.PID == 2)
+                    .where(JobModel.PID == 1)
                     .values(Started=True, Completed=False, ErrorInfo={"custom": "msg"})
                 )
                 ses.commit()
@@ -1106,19 +1147,19 @@ class PBPTQProcessTest(unittest.TestCase):
                 batch_size=1,
             )
             err_info = json.loads(pathlib.Path(err_info_f).read_text())
-            self.assertEqual(err_info["2"], "Started but did not complete.")
-            self.assertEqual(err_info["3"], "Never Started.")
+            self.assertEqual(err_info["1"], "Started but did not complete.")
+            self.assertEqual(err_info["2"], "Never Started.")
 
             # Print custom dict ErrorInfo (without 'error'/'traceback'), Started-incomplete status, & console report
             with gen._session_scope() as ses:
                 ses.execute(
                     sqlalchemy.update(JobModel)
-                    .where(JobModel.PID == 2)
+                    .where(JobModel.PID == 1)
                     .values(Error=True, ErrorInfo={"custom": "msg"})
                 )
                 ses.execute(
                     sqlalchemy.update(JobModel)
-                    .where(JobModel.PID == 3)
+                    .where(JobModel.PID == 2)
                     .values(Started=True, Completed=False, Error=False)
                 )
                 ses.commit()
@@ -1156,7 +1197,7 @@ class PBPTQProcessTest(unittest.TestCase):
             # remove_job_outputs errors & pids & all_jobs with batch_size=1
             with self.assertRaises(ValueError):
                 gen.remove_job_outputs()
-            gen.remove_job_outputs(pids=[1], batch_size=1)
+            gen.remove_job_outputs(pids=[0], batch_size=1)
             self.assertFalse(os.path.exists(os.path.join(tmpdir, "e1.txt")))
             gen.remove_job_outputs(all_jobs=True, batch_size=1)
             self.assertFalse(os.path.exists(os.path.join(tmpdir, "e2.txt")))
@@ -1358,13 +1399,13 @@ class PBPTQProcessTest(unittest.TestCase):
             self.assertEqual(len(rep["job_times"]["time_quartiles_secs"]), 3)
 
             # 5) check_job_outputs preserves worker ErrorInfo traceback & Started=True
-            err_before = gen.inspect_job(3, print_output=False)
+            err_before = gen.inspect_job(2, print_output=False)
             self.assertTrue(err_before["Error"])
             self.assertTrue(err_before["Started"])
             self.assertIn("traceback", err_before["ErrorInfo"])
 
             gen.check_job_outputs()
-            err_after = gen.inspect_job(3, print_output=False)
+            err_after = gen.inspect_job(2, print_output=False)
             self.assertTrue(err_after["Error"])
             self.assertTrue(err_after["Started"])
             self.assertIn("traceback", err_after["ErrorInfo"])
@@ -1379,7 +1420,7 @@ class PBPTQProcessTest(unittest.TestCase):
                 with eng.begin() as conn:
                     conn.execute(
                         sqlalchemy.update(job_model)
-                        .where(job_model.PID == 3)
+                        .where(job_model.PID == 2)
                         .values(Started=False, Completed=False, Error=True)
                     )
             finally:

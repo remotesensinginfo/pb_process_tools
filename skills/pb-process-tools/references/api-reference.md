@@ -1,9 +1,9 @@
-# `pb_process_tools` API & CLI Reference (v4.2.0)
+# `pb_process_tools` API & CLI Reference (v4.2.1)
 
 ## Package Metadata & Logging (`pbprocesstools`)
 
 Version exports in `pbprocesstools`:
-- `__version__` / `PB_PROCESS_TOOLS_VERSION` (`"4.2.0"`)
+- `__version__` / `PB_PROCESS_TOOLS_VERSION` (`"4.2.1"`)
 - `PB_PROCESS_TOOLS_VERSION_MAJOR`, `PB_PROCESS_TOOLS_VERSION_MINOR`, `PB_PROCESS_TOOLS_VERSION_PATCH`
 - `PB_PROCESS_TOOLS_VERSION_INFO` / `PB_PROCESS_TOOLS_VERSION_OBJ`
 
@@ -29,7 +29,7 @@ Connection resolution order in `PBPTGenQProcessToolCmds` and `PBPTDatabaseCleane
 ## PostgreSQL Queue Table Schema (`get_job_model`)
 
 `get_job_model(table_name: str, schema: Optional[str] = None)` maps a SQLAlchemy 2.0 ORM model with:
-- `PID`: `INTEGER` primary key (autoincrement)
+- `PID`: `INTEGER` primary key (0-based job index assigned by `pop_params_db` / `append_params_db`)
 - `JobParams`: `JSONB` (PostgreSQL) / `JSON` (generic)
 - `Start`: `DATETIME` (nullable)
 - `End`: `DATETIME` (nullable)

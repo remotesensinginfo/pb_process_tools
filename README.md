@@ -13,7 +13,7 @@ Full documentation, installation guides, CLI references, and examples (including
 
 ## Installation
 
-Install `pb_process_tools` (v4.2.0, core dependencies: `sqlalchemy>=2.0`, `tqdm`, `psycopg`) from the source directory (where `pyproject.toml` is located):
+Install `pb_process_tools` (v4.2.1, core dependencies: `sqlalchemy>=2.0`, `tqdm`, `psycopg`) from the source directory (where `pyproject.toml` is located):
 
 ```bash
 pip install .

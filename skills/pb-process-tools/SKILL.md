@@ -3,7 +3,7 @@ name: pb-process-tools
 description: Generate, scaffold, debug, and run batch data processing workflows using `pb_process_tools` (`pbprocesstools` v4.x) backed by a PostgreSQL job queue, GNU Parallel, or Slurm (including job arrays and Singularity). Use whenever writing `PBPTQProcessTool` worker scripts, `PBPTGenQProcessToolCmds` command/queue generators, `pbpt_gen_template` scaffolds, `pbpt_clean_db` cleanup commands, or pairing `pb_process_tools` with `rsgispy` for geospatial batch processing.
 ---
 
-# `pb_process_tools` Code Generation Guide (v4.2.0)
+# `pb_process_tools` Code Generation Guide (v4.2.1)
 
 `pb_process_tools` (`pbprocesstools`) orchestrates large batch processing pipelines using a **PostgreSQL job queue** backed by SQLAlchemy 2.0 (`FOR UPDATE SKIP LOCKED`) and either **GNU Parallel** (local workstations) or **Slurm** (HPC clusters, optionally with job arrays and Singularity/Apptainer).
 

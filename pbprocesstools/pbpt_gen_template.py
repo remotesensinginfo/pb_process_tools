@@ -12,7 +12,7 @@ pb_process_tools - Generate template scripts for batch processing workflows.
 # Author: Pete Bunting
 # Email: pfb@aber.ac.uk
 # Date: 6/1/2023
-# Version: 4.2.0
+# Version: 4.2.1
 #
 ############################################################################
 
