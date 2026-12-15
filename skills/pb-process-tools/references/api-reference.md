@@ -1,9 +1,9 @@
-# `pb_process_tools` API & CLI Reference (v4.2.1)
+# `pb_process_tools` API & CLI Reference (v4.2.2)
 
 ## Package Metadata & Logging (`pbprocesstools`)
 
 Version exports in `pbprocesstools`:
-- `__version__` / `PB_PROCESS_TOOLS_VERSION` (`"4.2.1"`)
+- `__version__` / `PB_PROCESS_TOOLS_VERSION` (`"4.2.2"`)
 - `PB_PROCESS_TOOLS_VERSION_MAJOR`, `PB_PROCESS_TOOLS_VERSION_MINOR`, `PB_PROCESS_TOOLS_VERSION_PATCH`
 - `PB_PROCESS_TOOLS_VERSION_INFO` / `PB_PROCESS_TOOLS_VERSION_OBJ`
 
@@ -228,7 +228,7 @@ Each returned table summary dict contains:
 
 #### `pbpt_gen_template`
 - Required: `-o/--output`, `-t/--table`
-- Optional: `-d/--dbfile`, `-p/--prefix`, `--schema`, `--shell {auto,bash,powershell}` (default `auto`: `powershell` on Windows, `bash` on POSIX), `--slurm`, `--partition` (default `"compute"`), `--array`, `--max_concurrent`, `--singularity`, `--sing_paths`, `--overwrite`
+- Optional: `-d/--dbfile`, `-p/--prefix`, `--schema`, `--shell {auto,bash,powershell}` (default `auto`: `powershell` on Windows, `bash` on POSIX), `--n_cores N` (default `10` local / `5` per Slurm job), `--slurm`, `--partition` (default `"compute"`), `--array`, `--max_concurrent`, `--singularity`, `--sing_paths`, `--overwrite`
 - Generates: `<prefix>_gen_cmds.py`, `<prefix>_perform_analysis.py`, `run_gen_cmds.{sh,ps1}`, `run_status.{sh,ps1}`, `run_errors.{sh,ps1}`, `run_report.{sh,ps1}`, `run_reset_errs.{sh,ps1}`, `run_checks.{sh,ps1}` (forwards `"$@"` on Bash or `@args` on PowerShell).
 
 #### `GenCmds` Script (`PBPTGenQProcessToolCmds.parse_cmds()`)

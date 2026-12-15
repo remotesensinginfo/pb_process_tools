@@ -12,7 +12,7 @@ pb_process_tools - Generate template scripts for batch processing workflows.
 # Author: Pete Bunting
 # Email: pfb@aber.ac.uk
 # Date: 6/1/2023
-# Version: 4.2.1
+# Version: 4.2.2
 #
 ############################################################################
 
@@ -92,6 +92,7 @@ def _render_gen_cmds_cls_code(
     partition: str,
     use_array: bool,
     max_concurrent: int | None,
+    n_cores: int | None = None,
 ) -> str:
     """Render the queue generator script (gen_cmds.py) template."""
     sys_import = "import sys\n" if use_powershell else ""
@@ -111,7 +112,7 @@ def _render_gen_cmds_cls_code(
             job_dir={job_dir_lit},
             db_info_file={db_info_lit},
             # account_name=None,
-            n_cores_per_job=5,
+            n_cores_per_job={5 if n_cores is None else int(n_cores)},
             n_xtr_cmds=5,
             n_jobs=5,
             job_time_limit="2-23:59",
@@ -130,7 +131,7 @@ def _render_gen_cmds_cls_code(
         db_info_lit = json.dumps(f"{file_prefix}pbpt_lcl_db_info.json")
         exe_block = f"""        self.create_powershell_exe(
             run_script={run_script_lit},
-            n_cores=10,
+            n_cores={10 if n_cores is None else int(n_cores)},
             db_info_file={db_info_lit},
         )"""
     else:
@@ -140,7 +141,7 @@ def _render_gen_cmds_cls_code(
         exe_block = f"""        self.create_shell_exe(
             run_script={run_script_lit},
             cmds_sh_file={cmds_sh_lit},
-            n_cores=10,
+            n_cores={10 if n_cores is None else int(n_cores)},
             db_info_file={db_info_lit},
         )"""
 
@@ -245,6 +246,7 @@ def gen_pb_process_tools_template(
     use_array=False,
     max_concurrent=None,
     shell="auto",
+    n_cores=None,
 ):
     """Generate workflow template Python scripts and shell/PowerShell helpers."""
     if not os.path.exists(output_dir):
@@ -255,6 +257,9 @@ def gen_pb_process_tools_template(
         raise ValueError(
             "db_table_name must be specified so each task uses its own database table."
         )
+    if n_cores is not None:
+        if isinstance(n_cores, bool) or not isinstance(n_cores, int) or n_cores < 1:
+            raise ValueError("n_cores must be a positive integer (>= 1).")
     db_table_name = db_table_name.strip()
     resolved_shell = _resolve_shell(shell)
     use_powershell = resolved_shell == "powershell"
@@ -344,6 +349,7 @@ def gen_pb_process_tools_template(
         partition=partition,
         use_array=bool(use_array),
         max_concurrent=max_concurrent,
+        n_cores=n_cores,
     )
     pbpt_process_cmd_code = _render_process_cmd_code(ana_py_file=ana_py_file_base)
 
@@ -475,6 +481,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Optional Slurm job array concurrency limit (used with --array)",
     )
     parser.add_argument(
+        "--n_cores",
+        type=int,
+        default=None,
+        help=(
+            "Number of cores/workers to use for processing "
+            "(defaults to 10 for local execution, or 5 per Slurm job with --slurm)"
+        ),
+    )
+    parser.add_argument(
         "--singularity", type=str, help="Setup template to use singularity",
     )
     parser.add_argument(
@@ -512,6 +527,7 @@ def main(argv=None) -> int:
         use_array=args.array,
         max_concurrent=args.max_concurrent,
         shell=args.shell,
+        n_cores=args.n_cores,
     )
     return 0
 

@@ -713,6 +713,8 @@ class PBPTQProcessTest(unittest.TestCase):
                     "--array",
                     "--max_concurrent",
                     "4",
+                    "--n_cores",
+                    "16",
                     "--table",
                     "my_jobs",
                     "--schema",
@@ -734,10 +736,38 @@ class PBPTQProcessTest(unittest.TestCase):
             self.assertIn('partition="highmem"', gen_cmds_py)
             self.assertIn("use_array=True", gen_cmds_py)
             self.assertIn("max_concurrent=4", gen_cmds_py)
+            self.assertIn("n_cores_per_job=16", gen_cmds_py)
             self.assertIn("os.path.dirname(os.path.abspath(__file__))", gen_cmds_py)
             self.assertIn('db_info_file="t1_pbpt_lcl_db_info.json"', gen_cmds_py)
             self.assertIn('run_script="t1_run_exe_analysis.sh"', gen_cmds_py)
             self.assertIn('job_dir="t1_job_scripts"', gen_cmds_py)
+
+            local_dir = os.path.join(tmpdir, "local_bash")
+            os.makedirs(local_dir)
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "pbprocesstools.pbpt_gen_template",
+                    "-o",
+                    local_dir,
+                    "--shell",
+                    "bash",
+                    "--n_cores",
+                    "12",
+                    "--table",
+                    "local_jobs",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            local_gen_py = pathlib.Path(
+                os.path.join(local_dir, "gen_cmds.py")
+            ).read_text()
+            compile(local_gen_py, os.path.join(local_dir, "gen_cmds.py"), "exec")
+            self.assertIn("n_cores=12", local_gen_py)
 
             expected_sh_flags = {
                 "t1_run_gen_cmds.sh": '--gen "$@"',
@@ -1589,11 +1619,24 @@ class PBPTQProcessTest(unittest.TestCase):
                 if use_slurm:
                     self.assertIn("create_slurm_sub_sh", gen_txt)
                     self.assertIn("max_concurrent=None", gen_txt)
+                    self.assertIn("n_cores_per_job=5", gen_txt)
                 else:
                     self.assertIn("create_shell_exe", gen_txt)
+                    self.assertIn("n_cores=10", gen_txt)
+
+            # Invalid n_cores values raise ValueError
+            v0_dir = os.path.join(tmpdir, "variant_0")
+            for bad_cores in (0, -3, True):
+                with self.assertRaises(ValueError):
+                    mod.gen_pb_process_tools_template(
+                        output_dir=v0_dir,
+                        out_file_prefix="bad",
+                        db_table_name="bad_cores_tbl",
+                        n_cores=bad_cores,
+                        shell="bash",
+                    )
 
             # Existing files without overwrite=True raises FileExistsError; overwrite=True succeeds
-            v0_dir = os.path.join(tmpdir, "variant_0")
             with self.assertRaises(FileExistsError):
                 mod.gen_pb_process_tools_template(
                     output_dir=v0_dir,
@@ -1608,11 +1651,11 @@ class PBPTQProcessTest(unittest.TestCase):
                 db_table_name="tbl_0_new",
                 overwrite=True,
                 shell="bash",
+                n_cores=24,
             )
-            self.assertIn(
-                'db_table_name="tbl_0_new"',
-                pathlib.Path(os.path.join(v0_dir, "v0_gen_cmds.py")).read_text(),
-            )
+            v0_gen_txt = pathlib.Path(os.path.join(v0_dir, "v0_gen_cmds.py")).read_text()
+            self.assertIn('db_table_name="tbl_0_new"', v0_gen_txt)
+            self.assertIn("n_cores=24", v0_gen_txt)
             self.assertIn(
                 '--status "$@"',
                 pathlib.Path(os.path.join(v0_dir, "v0_run_status.sh")).read_text(),
@@ -1716,6 +1759,8 @@ class PBPTQProcessTest(unittest.TestCase):
                     "win_jobs",
                     "--shell",
                     "powershell",
+                    "--n_cores",
+                    "6",
                 ],
                 env=env,
                 capture_output=True,
@@ -1729,6 +1774,7 @@ class PBPTQProcessTest(unittest.TestCase):
             ).read_text()
             compile(gen_cmds_txt, os.path.join(ps_tmpl_dir, "win_gen_cmds.py"), "exec")
             self.assertIn("create_powershell_exe", gen_cmds_txt)
+            self.assertIn("n_cores=6", gen_cmds_txt)
             self.assertIn('run_script="win_run_exe_analysis.ps1"', gen_cmds_txt)
             self.assertIn("sys.executable", gen_cmds_txt)
 

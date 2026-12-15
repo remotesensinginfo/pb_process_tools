@@ -25,6 +25,7 @@ Options::
 * ``--partition``: Slurm partition name when using ``--slurm`` (default: ``compute``).
 * ``--array``: Generate a single Slurm job array script (``#SBATCH --array=0-(N-1)[%max_concurrent]``).
 * ``--max_concurrent``: Optional maximum concurrent array tasks (used with ``--array``).
+* ``--n_cores``: Number of cores/workers to use for processing (defaults to ``10`` for local execution, or ``5`` per Slurm job with ``--slurm``).
 * ``--singularity``: Container ``.sif`` image path to wrap worker commands with ``singularity exec``.
 * ``--sing_paths``: Optional bind mount paths passed to Singularity (``--bind <path>``).
 * ``--overwrite``: Overwrite existing template files if present.

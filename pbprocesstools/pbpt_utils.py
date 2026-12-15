@@ -25,7 +25,7 @@ pb_process_tools - Utilities used within the PB Process Tools system.
 # Author: Pete Bunting
 # Email: pfb@aber.ac.uk
 # Date: 12/11/2018
-# Version: 4.2.1
+# Version: 4.2.2
 
 import collections.abc
 import datetime
